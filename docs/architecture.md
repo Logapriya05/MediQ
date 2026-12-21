@@ -1,0 +1,90 @@
+# Architecture
+
+## Components
+
+```text
+React + TypeScript (Vite)  ──/api──▶  Spring Boot 3 (one deployable, modular packages)
+                                       ├─ auth          users, roles, JWT, /me
+                                       ├─ doctor        specialties, doctor profiles, approval
+                                       ├─ schedule      weekly rules, exceptions, slot generation
+                                       ├─ appointment   booking, cancel, reschedule, expiry job, state machine
+                                       ├─ payment       provider adapter, orders, webhooks, state machine
+                                       ├─ notification  in-app notifications (after commit)
+                                       ├─ audit         append-only audit events
+                                       └─ admin         approval, dashboards, audit views
+                                              │
+                                              ▼
+                                       PostgreSQL 16 (Flyway)
+```
+
+`common` holds cross-cutting pieces: Problem Details error handler, configuration properties, Clock.
+
+## Key flows
+
+### Booking (the core invariant)
+
+1. `POST /appointments` (PATIENT). `AppointmentService.book` runs in one transaction.
+2. Load the doctor; must be APPROVED and accepting appointments.
+3. `ScheduleService.findFreeSlotStartingAt` regenerates that day's slots from the weekly rules
+   (doctor's zone), removes leave/blocked time and active appointments, and checks the requested start is one of them.
+4. Insert the appointment as `PENDING_PAYMENT` with `expires_at = now + 15 min`, then `flush()`.
+5. PostgreSQL's exclusion constraint `ex_appointments_no_overlap` rejects the INSERT if any active appointment
+   of that doctor overlaps `[start_at, end_at)`. The service maps that to `409 SLOT_UNAVAILABLE`.
+
+Why both 3 and 5: step 3 alone is "check then act": two requests can both see the slot free. Step 5 is atomic
+inside the database, so it holds under any concurrency, across multiple app instances.
+
+### Payment
+
+```text
+patient ──POST payment-order──▶ [tx1: lock appointment, create Payment CREATED]
+                                [no tx: provider.createOrder()]          (no DB locks during network I/O)
+                                [tx2: store provider order id, Payment PENDING]
+provider ──webhook──▶ verify HMAC over raw body ─▶ parse
+                       [tx: INSERT event ON CONFLICT DO NOTHING (dedupe)
+                            lock appointment, lock payment
+                            check amount + currency + order
+                            Payment → CAPTURED; Appointment PENDING_PAYMENT → CONFIRMED
+                            (or Payment → REFUND_PENDING if appointment already CANCELLED/EXPIRED)
+                            audit + notification event]
+```
+
+The event row and the state change commit together. If processing throws, both roll back and the
+provider's retry is processed normally.
+
+Lock order is always **appointment, then payment** (booking/cancel/expiry/webhook), which avoids deadlocks.
+
+### Expiry
+
+`AppointmentExpiryJob` runs every 60 s, finds `PENDING_PAYMENT` rows past `expires_at`, locks each, re-checks
+it (a webhook may have confirmed it meanwhile), and moves it to `EXPIRED`, which frees the slot because the
+exclusion constraint only covers active statuses.
+
+## State machines
+
+Appointment: `PENDING_PAYMENT → CONFIRMED | CANCELLED | EXPIRED`, `CONFIRMED → CANCELLED | COMPLETED | NO_SHOW`;
+all others terminal. Payment: `CREATED → PENDING | FAILED`, `PENDING → AUTHORIZED | CAPTURED | FAILED`,
+`AUTHORIZED → CAPTURED | FAILED`, `FAILED → CAPTURED`, `CAPTURED → REFUND_PENDING → REFUNDED`.
+Both are enforced in the entity (`transitionTo`), so no code path can skip them.
+
+## Security model
+
+* Stateless JWT (HS256, 2 h). Roles in the token; user id from `sub`.
+* URL rules: `/admin/**` ADMIN, `/doctor/**` DOCTOR, booking endpoints PATIENT (`@PreAuthorize`).
+* Ownership in services: non-owners get 404. Doctor endpoints never take a doctor id from the client.
+* Webhook endpoint is public but requires a valid provider signature.
+* Admin views of appointments omit the free-text `reason` (health information).
+* Passwords: BCrypt. Login errors do not reveal whether an email exists.
+
+## Data model
+
+Tables (Flyway `V1__core_schema.sql`, `V2__reference_specialties.sql`): `users`, `patient_profiles`,
+`specialties`, `doctor_profiles`, `doctor_schedules`, `schedule_exceptions`, `appointments`, `payments`,
+`payment_webhook_events`, `notifications`, `audit_events`.
+
+Important constraints and indexes: unique `lower(email)`; exclusion constraint on appointments; unique
+`(provider, provider_event_id)`; unique provider order/payment ids; unique `(appointment_id, idempotency_key)`;
+indexes for doctor availability, patient history, doctor calendar, pending-expiry and payment lookups.
+
+There is no `appointment_slots` table: slots are computed from rules, and the appointment row itself is the
+reservation (see DECISIONS.md, ADR-002).

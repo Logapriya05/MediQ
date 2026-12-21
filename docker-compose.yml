@@ -1,0 +1,51 @@
+# Lightweight by default: `docker compose up -d` starts ONLY PostgreSQL (~50 MB RAM),
+# so you can run the backend from your IDE and the frontend with `npm run dev`.
+# `docker compose --profile app up -d --build` also starts backend + frontend containers.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mediq}
+      POSTGRES_USER: ${POSTGRES_USER:-mediq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mediq}
+    ports:
+      - "5432:5432"
+    volumes:
+      - mediq-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    profiles: ["app"]
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MEDIQ_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mediq}
+      MEDIQ_DB_USER: ${POSTGRES_USER:-mediq}
+      MEDIQ_DB_PASSWORD: ${POSTGRES_PASSWORD:-mediq}
+      MEDIQ_JWT_SECRET: ${MEDIQ_JWT_SECRET:?set MEDIQ_JWT_SECRET in .env}
+      MEDIQ_FAKE_WEBHOOK_SECRET: ${MEDIQ_FAKE_WEBHOOK_SECRET:-dev-only-webhook-secret}
+      MEDIQ_FAKE_SIMULATOR_ENABLED: ${MEDIQ_FAKE_SIMULATOR_ENABLED:-true}
+      MEDIQ_SEED_DEMO_DATA: ${MEDIQ_SEED_DEMO_DATA:-true}
+      MEDIQ_DEMO_PASSWORD: ${MEDIQ_DEMO_PASSWORD:-Demo@12345}
+      MEDIQ_CORS_ORIGINS: http://localhost:8081
+      JAVA_TOOL_OPTIONS: -Xmx384m -XX:+UseSerialGC
+    ports:
+      - "8080:8080"
+
+  frontend:
+    profiles: ["app"]
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8081:80"
+
+volumes:
+  mediq-pgdata:

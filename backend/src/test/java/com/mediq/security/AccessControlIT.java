@@ -46,6 +46,10 @@ class AccessControlIT extends IntegrationTestBase {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/appointments/" + a.id()).header("Authorization", bearer(doctorA)))
                 .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/doctor/appointments").header("Authorization", bearer(doctorA)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/doctor/appointments?from=" + tomorrowAt(0, 0)).header("Authorization", bearer(doctorB)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get("/api/v1/appointments/" + a.id()).header("Authorization", bearer(admin())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.reason").doesNotExist());
     }

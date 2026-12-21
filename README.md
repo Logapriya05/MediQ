@@ -1,0 +1,134 @@
+<p align="center"><img src="frontend/public/logo.svg" alt="MediQ" height="56"></p>
+
+# MediQ — Doctor Appointment Booking (Java full stack)
+
+MediQ lets patients find approved doctors, see live availability, hold a slot, pay, and get a confirmed
+appointment. Doctors manage their weekly hours and leave; admins approve doctors and review an audit log.
+
+It is the Java rewrite of my earlier MERN project *Prescripto* (renamed, re-themed from blue to green, new logo).
+The focus is backend correctness: **a slot can never be double-booked**, appointment and payment states are
+explicit state machines, and payments are confirmed **only** by signature-verified, deduplicated webhooks.
+
+![Home](docs/screenshots/home.png)
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Backend | Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA, Spring Security (JWT, HS256), Bean Validation |
+| Database | PostgreSQL 16, Flyway migrations (`ddl-auto=validate`) |
+| Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
+| Tests | JUnit 5, Spring Boot Test, MockMvc, real PostgreSQL |
+| Dev/CI | Docker Compose (Postgres by default; app containers behind a profile), GitHub Actions |
+
+Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment`, `payment`, `notification`,
+`audit`, `admin`). See [docs/architecture.md](docs/architecture.md).
+
+## The interesting parts
+
+* **Double-booking is impossible, enforced by PostgreSQL.** `appointments` has an exclusion constraint
+  `EXCLUDE USING gist (doctor_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE (status IN ('PENDING_PAYMENT','CONFIRMED'))`.
+  It also blocks *overlapping* ranges of different lengths, not just identical start times. The service still
+  re-validates the slot for a friendly error, and maps a constraint violation to `409 SLOT_UNAVAILABLE`.
+  A test fires 12 simultaneous bookings for one slot: exactly 1 succeeds.
+* **Payments:** the server computes the amount; the provider order is created outside any DB transaction;
+  the webhook is verified (HMAC-SHA256, constant-time compare) over the raw body, deduplicated with
+  `INSERT ... ON CONFLICT DO NOTHING`, amount/currency/order are checked, and only then do states change.
+  A late "captured" event for a cancelled/expired appointment never revives it; the payment goes to `REFUND_PENDING`.
+* **Ownership:** patients see only their appointments, doctors only theirs, and a doctor's schedule is always
+  the caller's own (the id comes from the JWT, never from the URL). Non-owners get 404, not 403.
+* **Time zones:** weekly hours are stored in the doctor's local time; every slot is converted to a UTC instant
+  for that specific date (DST-safe). All timestamps are `timestamptz`.
+
+## Run it locally (Windows, 8 GB RAM friendly)
+
+Prerequisites: JDK 21, Maven 3.9+, Node 20+, Docker Desktop.
+
+```bash
+# 1. Start only PostgreSQL (from the repo root)
+copy .env.example .env          # macOS/Linux: cp .env.example .env
+docker compose up -d
+
+# 2. Backend (new terminal) — seeds synthetic demo data on first start
+cd backend
+set MEDIQ_SEED_DEMO_DATA=true   # PowerShell: $env:MEDIQ_SEED_DEMO_DATA="true"   bash: export MEDIQ_SEED_DEMO_DATA=true
+mvn spring-boot:run
+#   -> http://localhost:8080/actuator/health  returns {"status":"UP"}
+
+# 3. Frontend (new terminal)
+cd frontend
+npm install
+npm run dev
+#   -> http://localhost:5173
+```
+
+Stop: `Ctrl+C` in the backend/frontend terminals, then `docker compose down` (add `-v` to also delete the data).
+
+Everything in containers instead: `docker compose --profile app up -d --build` then open http://localhost:8081
+(needs `MEDIQ_JWT_SECRET` in `.env`).
+
+### Demo accounts (synthetic, only when `MEDIQ_SEED_DEMO_DATA=true`)
+
+Password for all: `Demo@12345` (from `MEDIQ_DEMO_PASSWORD`).
+
+| Role | Email |
+|---|---|
+| Patient | `asha@mediq.demo`, `vikram@mediq.demo` |
+| Doctor | `doctor1@mediq.demo` … `doctor6@mediq.demo` |
+| Doctor awaiting approval | `newdoctor@mediq.demo` |
+| Admin | `admin@mediq.demo` |
+
+Demo flow: log in as a patient, open a doctor, pick a slot, **Book**, then **Pay online** → **Pay (test success)**.
+The test checkout asks the backend to send a *signed* webhook through the real webhook code path; the page then
+polls until the backend confirms.
+
+## Tests
+
+```bash
+cd backend
+mvn test        # 35 tests: unit + integration against PostgreSQL (database mediq_test)
+cd ../frontend
+npm run build   # TypeScript type-check + production build
+```
+
+Integration tests need the `mediq_test` database. Docker Compose creates it on first start
+(`docker/postgres-init`). Override with `MEDIQ_TEST_DB_URL`.
+
+## API
+
+Base path `/api/v1`. Errors are RFC 7807 Problem Details with a stable `code` (e.g. `SLOT_UNAVAILABLE`).
+Full examples: [docs/api-examples.md](docs/api-examples.md).
+
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /auth/register`, `POST /auth/register-doctor`, `POST /auth/login`, `GET /me`, `PATCH /me` |
+| Discovery | `GET /specialties`, `GET /doctors?specialty=&date=&page=&size=`, `GET /doctors/{id}`, `GET /doctors/{id}/availability?from=&to=` |
+| Appointments | `POST /appointments`, `GET /appointments`, `GET /appointments/{id}`, `POST /appointments/{id}/cancel`, `POST /appointments/{id}/reschedule` |
+| Payments | `POST /appointments/{id}/payment-order`, `GET /appointments/{id}/payment`, `POST /payments/webhooks/{provider}` |
+| Doctor | `GET/PUT /doctor/schedule`, `GET/POST /doctor/schedule-exceptions`, `DELETE /doctor/schedule-exceptions/{id}`, `GET /doctor/appointments`, `POST /doctor/appointments/{id}/complete`, `POST /doctor/appointments/{id}/no-show`, `GET/PATCH /doctor/profile` |
+| Admin | `GET /admin/dashboard`, `GET /admin/doctors`, `POST /admin/doctors/{id}/approve`, `POST /admin/doctors/{id}/reject`, `GET /admin/appointments`, `GET /admin/audit-events` |
+| Other | `GET /notifications`, `POST /notifications/{id}/read`, dev-only `POST /dev/fake-payments/{appointmentId}/simulate` |
+
+## Environment variables
+
+See [.env.example](.env.example). Key ones: `MEDIQ_DB_URL`, `MEDIQ_DB_USER`, `MEDIQ_DB_PASSWORD`,
+`MEDIQ_JWT_SECRET` (32+ chars), `MEDIQ_FAKE_WEBHOOK_SECRET`, `MEDIQ_FAKE_SIMULATOR_ENABLED` (must be `false`
+outside local dev), `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`.
+
+## Screenshots
+
+| Booking | Test checkout | Confirmed |
+|---|---|---|
+| ![](docs/screenshots/appointment.png) | ![](docs/screenshots/checkout.png) | ![](docs/screenshots/paid.png) |
+
+| Admin: doctor approval | Doctor: weekly schedule |
+|---|---|
+| ![](docs/screenshots/admin_doctors.png) | ![](docs/screenshots/doctor_schedule.png) |
+
+## Limitations
+
+Honest list in [docs/known-limitations.md](docs/known-limitations.md). Highlights: the payment provider is a
+local fake (no Razorpay/Stripe sandbox yet), refunds stop at `REFUND_PENDING`, no rate limiting yet, and
+the integration tests use a local PostgreSQL rather than Testcontainers.
+
+Project docs: [DAILY_LOG.md](DAILY_LOG.md) · [DECISIONS.md](DECISIONS.md) · [docs/architecture.md](docs/architecture.md)

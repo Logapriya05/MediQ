@@ -1,0 +1,145 @@
+import { useState } from 'react'
+import { toast } from 'react-toastify'
+import { api, errorMessage } from '../api'
+import { useApi } from '../useApi'
+import type { Appointment, Page, Payment, Slot } from '../types'
+import { fmtDateTime, fmtMoney, fmtTime } from '../format'
+import StatusBadge from '../components/StatusBadge'
+import Modal from '../components/Modal'
+import SlotPicker from '../components/SlotPicker'
+import { Empty, ErrorBox, Loading } from '../components/States'
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+export default function MyAppointments() {
+  const list = useApi(() => api.get<Page<Appointment>>('/api/v1/appointments?size=50'), [])
+  const [paying, setPaying] = useState<{ appt: Appointment; payment: Payment } | null>(null)
+  const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
+  const [busyId, setBusyId] = useState<number | null>(null)
+
+  const replace = (a: Appointment) => list.setData(d => d && { ...d, content: d.content.map(x => x.id === a.id ? a : x) })
+
+  const startPayment = async (a: Appointment) => {
+    setBusyId(a.id)
+    try {
+      // Same key for retries of the same appointment => the server returns the same order.
+      const payment = await api.post<Payment>(`/api/v1/appointments/${a.id}/payment-order`, {}, { 'Idempotency-Key': `appt-${a.id}` })
+      setPaying({ appt: a, payment })
+    } catch (e) { toast.error(errorMessage(e)); list.reload() } finally { setBusyId(null) }
+  }
+
+  const cancel = async (a: Appointment) => {
+    if (!window.confirm('Cancel this appointment?')) return
+    setBusyId(a.id)
+    try {
+      replace(await api.post<Appointment>(`/api/v1/appointments/${a.id}/cancel`, { reason: 'Cancelled by patient' }))
+      toast.success('Appointment cancelled')
+    } catch (e) { toast.error(errorMessage(e)) } finally { setBusyId(null) }
+  }
+
+  if (list.loading && !list.data) return <Loading />
+  if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
+
+  return (
+    <div>
+      <p className='pb-3 mt-12 font-medium text-zinc-700 border-b'>My appointments</p>
+      {list.data?.content.length === 0 && <div className='mt-6'><Empty>No appointments yet. Find a doctor and book a slot.</Empty></div>}
+      {list.data?.content.map(a => {
+        const active = a.status === 'PENDING_PAYMENT' || a.status === 'CONFIRMED'
+        return (
+          <div key={a.id} className='grid grid-cols-[1fr_2fr] gap-4 sm:flex sm:gap-6 py-2 border-b'>
+            <img className='w-32 bg-primary-light rounded' src={a.doctorImageUrl ?? '/doctors/doc1.png'} alt={a.doctorName} />
+            <div className='flex-1 text-sm text-[#5E5E5E]'>
+              <p className='text-[#262626] text-base font-semibold'>{a.doctorName}</p>
+              <p>{a.doctorSpecialty}</p>
+              <p className='mt-1'><span className='text-sm text-[#3C3C3C] font-medium'>Date & Time:</span> {fmtDateTime(a.startAt, a.doctorTimezone)}</p>
+              <p><span className='text-[#3C3C3C] font-medium'>Fee:</span> {fmtMoney(a.fee, a.currency)}</p>
+              <div className='flex gap-2 mt-2 flex-wrap'>
+                <StatusBadge status={a.status} />
+                {a.paymentStatus && <StatusBadge status={a.paymentStatus} prefix='payment' />}
+              </div>
+              {a.status === 'PENDING_PAYMENT' && a.expiresAt &&
+                <p className='text-xs text-amber-700 mt-1'>Slot held until {fmtTime(a.expiresAt, a.doctorTimezone)}. Pay before then to confirm.</p>}
+            </div>
+            <div className='col-span-2 flex flex-col gap-2 justify-end text-sm text-center'>
+              {a.status === 'PENDING_PAYMENT' &&
+                <button disabled={busyId === a.id} onClick={() => startPayment(a)} className='btn-primary sm:min-w-48'>Pay online</button>}
+              {active && a.rescheduleCount < 2 &&
+                <button disabled={busyId === a.id} onClick={() => setRescheduling(a)} className='btn-outline sm:min-w-48'>Reschedule</button>}
+              {active && <button disabled={busyId === a.id} onClick={() => cancel(a)} className='btn-danger sm:min-w-48'>Cancel appointment</button>}
+            </div>
+          </div>
+        )
+      })}
+
+      {paying && <FakeCheckout appt={paying.appt} payment={paying.payment}
+                               onDone={a => { if (a) replace(a); setPaying(null) }} />}
+      {rescheduling && <RescheduleDialog appt={rescheduling} onDone={a => { if (a) replace(a); setRescheduling(null) }} />}
+    </div>
+  )
+}
+
+/**
+ * Stand-in for the provider's hosted checkout (local development only).
+ * The buttons ask the backend's dev simulator to send a SIGNED webhook; the UI then polls the
+ * appointment. The browser itself never marks anything as paid.
+ */
+function FakeCheckout({ appt, payment, onDone }: { appt: Appointment; payment: Payment; onDone: (a?: Appointment) => void }) {
+  const [state, setState] = useState<'idle' | 'waiting'>('idle')
+
+  const simulate = async (success: boolean) => {
+    setState('waiting')
+    try {
+      await api.post(`/api/v1/dev/fake-payments/${appt.id}/simulate`, { success })
+      for (let i = 0; i < 10; i++) {
+        const a = await api.get<Appointment>(`/api/v1/appointments/${appt.id}`)
+        if (a.status === 'CONFIRMED') { toast.success('Payment verified. Appointment confirmed!'); onDone(a); return }
+        if (a.paymentStatus === 'FAILED') { toast.error('Payment failed. You can try again.'); onDone(a); return }
+        await sleep(1000)
+      }
+      toast.info('Still waiting for the payment provider. Refresh in a moment.')
+      onDone()
+    } catch (e) { toast.error(errorMessage(e)); onDone() }
+  }
+
+  return (
+    <Modal title='Test checkout (fake provider)' onClose={() => onDone()}>
+      <div className='text-sm text-zinc-600 space-y-2'>
+        <p>Order <span className='font-mono text-xs'>{payment.providerOrderId}</span></p>
+        <p className='text-2xl font-semibold text-zinc-800'>{fmtMoney(payment.amount, payment.currency)}</p>
+        <p>{appt.doctorName}, {fmtDateTime(appt.startAt, appt.doctorTimezone)}</p>
+        <p className='text-xs bg-primary-light border border-primary-border rounded p-2'>
+          Development mode: no real money moves. Your appointment is confirmed only when the backend receives a
+          signature-verified webhook from the provider.
+        </p>
+      </div>
+      {state === 'waiting'
+        ? <p className='mt-6 text-sm text-zinc-600'>Waiting for payment confirmation from the provider…</p>
+        : <div className='flex gap-3 mt-6'>
+            <button className='btn-primary' onClick={() => simulate(true)}>Pay (test success)</button>
+            <button className='btn-outline' onClick={() => simulate(false)}>Simulate failure</button>
+          </div>}
+    </Modal>
+  )
+}
+
+function RescheduleDialog({ appt, onDone }: { appt: Appointment; onDone: (a?: Appointment) => void }) {
+  const [slot, setSlot] = useState<Slot | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (!slot) return
+    setBusy(true)
+    try {
+      const a = await api.post<Appointment>(`/api/v1/appointments/${appt.id}/reschedule`, { newStartAt: slot.startAt })
+      toast.success('Appointment rescheduled')
+      onDone(a)
+    } catch (e) { toast.error(errorMessage(e)); setBusy(false) }
+  }
+  return (
+    <Modal title={`Reschedule with ${appt.doctorName}`} onClose={() => onDone()}>
+      <p className='text-sm text-zinc-600'>Current: {fmtDateTime(appt.startAt, appt.doctorTimezone)}</p>
+      <SlotPicker doctorId={appt.doctorId} timezone={appt.doctorTimezone} selected={slot} onSelect={setSlot} />
+      <button disabled={!slot || busy} onClick={save} className='btn-primary mt-4'>{busy ? 'Saving…' : 'Confirm new time'}</button>
+    </Modal>
+  )
+}

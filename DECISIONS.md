@@ -1,0 +1,63 @@
+# Architecture decisions
+
+## ADR-001 Modular monolith, one Spring Boot app
+* **Context:** booking, payments and schedules share one database transaction boundary.
+* **Decision:** one deployable with packages per module (`auth`, `doctor`, `schedule`, `appointment`, `payment`, ...).
+* **Alternatives:** microservices (needs distributed transactions/sagas for booking+payment; no benefit at this scale).
+* **Consequences:** simple local run on an 8 GB laptop; module boundaries are by package convention, not enforced.
+
+## ADR-002 Database exclusion constraint for the booking invariant; no materialised slot table
+* **Context:** two concurrent requests must never both reserve overlapping time for one doctor.
+* **Decision:** `EXCLUDE USING gist (doctor_id WITH =, tstzrange(start_at,end_at) WITH &&) WHERE status IN (active)`
+  on `appointments`. Slots are generated on the fly from weekly rules; the appointment row is the reservation.
+* **Alternatives:** (a) unique `(doctor_id, start_at)`: misses overlaps when durations differ or schedules change;
+  (b) pre-generated `appointment_slots` rows with `SELECT ... FOR UPDATE` / optimistic version: works, but needs a
+  generator job, cleanup, and regeneration when schedules change; (c) application lock: breaks with 2+ instances.
+* **Consequences:** correct for any duration; needs PostgreSQL `btree_gist` (trusted extension, created by Flyway).
+  Ties the project to PostgreSQL, which is acceptable.
+
+## ADR-003 Appointment status and payment status are separate state machines
+* **Decision:** `AppointmentStatus` and `PaymentStatus` enums with explicit allowed transitions, enforced in
+  the entities' `transitionTo` methods.
+* **Consequences:** a delayed capture for a cancelled/expired appointment cannot revive it; policy: payment goes to
+  `REFUND_PENDING` and the event is audited.
+
+## ADR-004 Payment-required booking with a 15-minute hold
+* **Context:** spec asks to define payment-required vs pay-at-clinic.
+* **Decision:** online payment is required. Booking creates `PENDING_PAYMENT` with `expires_at`; a scheduled job
+  expires unpaid holds and frees the slot.
+* **Alternatives:** pay-at-clinic (no payment flow to demonstrate); hold without expiry (slots locked forever).
+
+## ADR-005 Webhook processing: verify, dedupe, validate, transition in one transaction
+* **Decision:** HMAC verified over the raw body (constant-time compare) before any DB access; dedupe via
+  `INSERT ... ON CONFLICT DO NOTHING` on `(provider, provider_event_id)`; event row and state change commit together.
+* **Alternatives:** catch unique-violation (aborts the PostgreSQL transaction); dedupe in memory (lost on restart).
+* **Consequences:** duplicates and concurrent duplicate deliveries have exactly one effect (tested with 8 threads).
+
+## ADR-006 Provider calls outside DB transactions
+* **Decision:** payment order creation is split into tx1 (reserve internal record) → provider call → tx2 (store order id),
+  using `TransactionTemplate`.
+* **Consequences:** no row locks held during network I/O; a crash between steps leaves a `CREATED` payment that the
+  next request completes.
+
+## ADR-007 Stateless JWT with Spring Security's resource server
+* **Decision:** HS256 tokens issued by the app with `NimbusJwtEncoder`; validated by `oauth2ResourceServer().jwt()`.
+* **Alternatives:** server sessions (CSRF handling, sticky state), hand-written JWT filter (more code to get wrong).
+* **Consequences:** no extra JWT library; no refresh tokens yet (see known limitations).
+
+## ADR-008 Fake payment provider + dev simulator instead of a sandbox
+* **Decision:** `PaymentProvider` interface with `FakePaymentProvider` (Razorpay-like HMAC scheme). A dev-only endpoint
+  (`MEDIQ_FAKE_SIMULATOR_ENABLED`) signs an event and pushes it through the real webhook path, so the UI demo works offline.
+* **Consequences:** browser never marks payment success; swapping in Razorpay means one new adapter class.
+
+## ADR-009 Rebrand Prescripto → MediQ, green theme, React + TypeScript rewrite
+* **Context:** owner asked to rename the old MERN app, switch the theme from blue (#5F6FFF) to green and move to Java full stack.
+* **Decision:** new name MediQ (chosen by owner), primary colour emerald `#059669` (hover `#047857`), new SVG logo
+  (green rounded square, white Q with a cross). Kept the old layout and images; rewrote all pages in TypeScript
+  against the new API; merged the separate admin app into the same React app with role-aware navigation.
+* **Consequences:** one frontend to maintain; old repos untouched.
+
+## ADR-010 Integration tests against a real PostgreSQL database
+* **Decision:** `*IT` tests run with `mvn test` against `MEDIQ_TEST_DB_URL` (default local `mediq_test`), truncating tables per test.
+* **Alternatives:** H2 (no exclusion constraints / row-lock semantics, would prove nothing); Testcontainers (preferred,
+  planned for Phase 2, but no Docker in the build environment).

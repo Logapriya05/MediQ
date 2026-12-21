@@ -92,7 +92,10 @@ public class AppointmentService {
 
     @Transactional(readOnly = true)
     public PageResponse<AppointmentDto> listForDoctor(CurrentUser caller, Instant from, Instant to, int page, int size) {
-        Page<Appointment> result = appointments.findForDoctor(caller.id(), from, to, pageable(page, size));
+        // Explicit bounds instead of "(:p is null or ...)": PostgreSQL cannot infer the type of a null timestamptz parameter.
+        Instant lower = from != null ? from : Instant.EPOCH;
+        Instant upper = to != null ? to : Instant.parse("9999-12-31T00:00:00Z");
+        Page<Appointment> result = appointments.findForDoctor(caller.id(), lower, upper, pageable(page, size));
         return withPayments(result, caller);
     }
 

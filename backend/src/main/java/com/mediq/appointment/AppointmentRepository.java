@@ -39,8 +39,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     @Query("""
             select a from Appointment a
             where a.doctor.userId = :doctorId
-              and (:from is null or a.startAt >= :from)
-              and (:to is null or a.startAt < :to)
+              and a.startAt >= :from and a.startAt < :to
             order by a.startAt asc
             """)
     Page<Appointment> findForDoctor(Long doctorId, Instant from, Instant to, Pageable pageable);
