@@ -33,3 +33,13 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 **Next task**
 * Phase 2, highest value first: Testcontainers for the IT suite, then rate limiting, then Razorpay test-mode adapter
   (needs keys) and refund execution.
+
+## 2026-12-22 — Local run, Razorpay Test Mode, refunds, rate limits
+
+* Ran the project on the Windows laptop for the first time. Fixed CRLF in the database init script, port clashes
+  (all ports now come from `.env`), and a PostgreSQL deadlock that turned some racing bookings into a 500.
+* Razorpay Test Mode adapter with verified webhooks and a server-side payment lookup; background refund worker with
+  idempotency keys, backoff and an admin retry. Tested against a stub of Razorpay's API. **Not yet tested against the
+  real sandbox**: that needs the owner's test keys.
+* Phase 2 started: rate limits on login, registration, booking and payments; integration tests run on Testcontainers.
+* 51 backend tests pass.

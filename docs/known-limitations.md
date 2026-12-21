@@ -6,12 +6,9 @@ Implemented and tested is listed in the README. These are **not** done yet:
 * **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown.
 * **Provider reconciliation.** An order is checked with Razorpay when checkout closes. If the browser is closed first
   AND the webhook never arrives, nothing re-checks that order on a schedule.
-* **Rate limiting** on login, registration, booking and payment initiation is not implemented.
-* **Testcontainers.** Integration tests use a local PostgreSQL database (`mediq_test`) instead of
-  Testcontainers, because this was built in an environment without Docker. CI uses a PostgreSQL service container.
-* **Docker images** (`backend/Dockerfile`, `frontend/Dockerfile`, `--profile app`) were written but not built
-  in the development environment (no Docker daemon there). The default `docker compose up -d` (PostgreSQL only)
-  uses the stock `postgres:16-alpine` image.
+* **Rate limits** are counted in memory: each backend instance keeps its own count and a restart clears it. Running
+  several instances needs a shared store such as Redis. Because wrong passwords are counted per account, someone can
+  deliberately keep an account locked for up to 15 minutes at a time.
 * **Token lifecycle.** Access tokens only (2 h); no refresh tokens or server-side revocation. The token is kept
   in `localStorage`.
 * **Profile photos.** Doctor photos are static demo images; there is no upload feature (the old Prescripto app

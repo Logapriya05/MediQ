@@ -1,6 +1,7 @@
 package com.mediq.payment;
 
 import com.mediq.auth.CurrentUser;
+import com.mediq.common.RateLimited;
 import com.mediq.payment.PaymentDtos.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,7 @@ public class PaymentController {
     public PaymentController(PaymentService service) { this.service = service; }
 
     @PostMapping("/appointments/{appointmentId}/payment-order")
+    @RateLimited(name = "payment-order", limit = 10, windowSeconds = 60)
     @PreAuthorize("hasRole('PATIENT')")
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentDto createOrder(@PathVariable Long appointmentId,
@@ -36,6 +38,7 @@ public class PaymentController {
      * the server asks the provider itself what happened. Covers a delayed or unreachable webhook.
      */
     @PostMapping("/appointments/{appointmentId}/payment/sync")
+    @RateLimited(name = "payment-sync", limit = 30, windowSeconds = 60)
     @PreAuthorize("hasRole('PATIENT')")
     public PaymentDto sync(@PathVariable Long appointmentId, Authentication auth) {
         return service.syncWithProvider(CurrentUser.from(auth), appointmentId);

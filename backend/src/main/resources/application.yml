@@ -63,6 +63,8 @@ mediq:
       webhook-secret: ${MEDIQ_FAKE_WEBHOOK_SECRET:dev-only-webhook-secret}
       # Lets the UI act as the "provider" in local demos. Must be false in production.
       simulator-enabled: ${MEDIQ_FAKE_SIMULATOR_ENABLED:true}
+  rate-limit:
+    enabled: ${MEDIQ_RATE_LIMIT_ENABLED:true}
   seed:
     enabled: ${MEDIQ_SEED_DEMO_DATA:false}
     demo-password: ${MEDIQ_DEMO_PASSWORD:Demo@12345}

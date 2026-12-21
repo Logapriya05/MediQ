@@ -18,7 +18,7 @@ explicit state machines, and payments are confirmed **only** by what the provide
 | Backend | Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA, Spring Security (JWT, HS256), Bean Validation |
 | Database | PostgreSQL 16, Flyway migrations (`ddl-auto=validate`) |
 | Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
-| Tests | JUnit 5, Spring Boot Test, MockMvc, real PostgreSQL |
+| Tests | JUnit 5, Spring Boot Test, MockMvc, Testcontainers (real PostgreSQL) |
 | Dev/CI | Docker Compose (Postgres by default; app containers behind a profile), GitHub Actions |
 
 Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment`, `payment`, `notification`,
@@ -105,13 +105,26 @@ result, and the refund worker polls. To also receive **webhooks**, Razorpay need
 
 ```bash
 cd backend
-./mvnw test     # 47 tests: unit + integration against PostgreSQL (database mediq_test)
+./mvnw test     # 51 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
 npm run build   # TypeScript type-check + production build
 ```
 
-Integration tests need the `mediq_test` database. Docker Compose creates it on first start
-(`docker/postgres-init`). Override with `MEDIQ_TEST_DB_URL`.
+Testcontainers starts and removes the test database, so your demo data is never touched. To use an existing database
+instead, set `MEDIQ_TEST_DB_URL` as a real environment variable, for example to the `mediq_test` database that Docker
+Compose creates. The tests truncate every table in it.
+
+## Rate limits
+
+| What | Limit | Counted per |
+|---|---|---|
+| Login | 20 per minute | IP |
+| Wrong passwords | 10 per 15 minutes, cleared by a successful login | account |
+| Registration | 10 per hour | IP |
+| Booking and rescheduling | 10 per minute | user |
+| Payment order / payment sync | 10 / 30 per minute | user |
+
+Exceeding one returns `429 RATE_LIMITED` with a `Retry-After` header.
 
 ## API
 
@@ -147,7 +160,7 @@ outside local dev), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DE
 ## Limitations
 
 Honest list in [docs/known-limitations.md](docs/known-limitations.md). Highlights: payments are
-Razorpay Test Mode only, refunds are always for the full amount, no rate limiting yet, and
-the integration tests use a local PostgreSQL rather than Testcontainers.
+Razorpay Test Mode only, refunds are always for the full amount, and rate limits are counted
+in memory, so they hold for a single backend instance.
 
 Project docs: [DAILY_LOG.md](DAILY_LOG.md) · [DECISIONS.md](DECISIONS.md) · [docs/architecture.md](docs/architecture.md)

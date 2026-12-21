@@ -1,5 +1,6 @@
 package com.mediq.appointment;
 
+import com.mediq.common.RateLimited;
 import com.mediq.appointment.AppointmentDtos.*;
 import com.mediq.auth.CurrentUser;
 import com.mediq.common.PageResponse;
@@ -20,6 +21,7 @@ public class AppointmentController {
     public AppointmentController(AppointmentService service) { this.service = service; }
 
     @PostMapping("/appointments")
+    @RateLimited(name = "booking", limit = 10, windowSeconds = 60)
     @PreAuthorize("hasRole('PATIENT')")
     @ResponseStatus(HttpStatus.CREATED)
     public AppointmentDto book(@Valid @RequestBody BookAppointmentRequest req, Authentication auth) {
@@ -45,6 +47,7 @@ public class AppointmentController {
     }
 
     @PostMapping("/appointments/{id}/reschedule")
+    @RateLimited(name = "booking", limit = 10, windowSeconds = 60)
     @PreAuthorize("hasRole('PATIENT')")
     public AppointmentDto reschedule(@PathVariable Long id, @Valid @RequestBody RescheduleRequest req, Authentication auth) {
         return service.reschedule(CurrentUser.from(auth), id, req.newStartAt());

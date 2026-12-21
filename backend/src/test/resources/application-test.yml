@@ -1,13 +1,12 @@
 spring:
-  datasource:
-    url: ${MEDIQ_TEST_DB_URL:jdbc:postgresql://localhost:${MEDIQ_DB_PORT:5432}/mediq_test}
-    username: ${MEDIQ_DB_USER:mediq}
-    password: ${MEDIQ_DB_PASSWORD:mediq}
+  datasource: # url, username and password are set by IntegrationTestBase
     hikari:
       maximum-pool-size: 20
 mediq:
   seed:
     enabled: false
+  rate-limit:
+    enabled: false # RateLimitIT turns it on
   payments:
     provider: fake # whatever the developer's .env says
     refund-sweep-ms: 3600000 # tests run the worker themselves
