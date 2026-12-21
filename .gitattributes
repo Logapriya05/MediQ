@@ -1,0 +1,7 @@
+# Shell scripts are mounted into Linux containers: CRLF line endings would break them on Windows checkouts.
+* text=auto
+*.sh text eol=lf
+mvnw text eol=lf
+Dockerfile text eol=lf
+nginx.conf text eol=lf
+*.cmd text eol=crlf

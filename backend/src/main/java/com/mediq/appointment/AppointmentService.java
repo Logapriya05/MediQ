@@ -69,6 +69,7 @@ public class AppointmentService {
         DoctorProfile doctor = doctors.findWithDetails(req.doctorId())
                 .filter(DoctorProfile::isBookable)
                 .orElseThrow(() -> ApiException.notFound("Doctor"));
+        appointments.lockDoctorCalendar(doctor.getUserId()); // racing bookings queue here instead of deadlocking
         TimeRange slot = scheduleService.findFreeSlotStartingAt(doctor, req.startAt(), Optional.empty())
                 .orElseThrow(AppointmentService::slotUnavailable);
 
@@ -162,6 +163,7 @@ public class AppointmentService {
             throw ApiException.conflict("RESCHEDULE_LIMIT_REACHED", "This appointment was already rescheduled the maximum number of times");
         }
         DoctorProfile doctor = a.getDoctor();
+        appointments.lockDoctorCalendar(doctor.getUserId());
         TimeRange slot = scheduleService.findFreeSlotStartingAt(doctor, newStartAt, Optional.of(a.getId()))
                 .orElseThrow(AppointmentService::slotUnavailable);
         Instant oldStart = a.getStartAt();

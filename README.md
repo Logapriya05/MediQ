@@ -42,17 +42,16 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
 
 ## Run it locally (Windows, 8 GB RAM friendly)
 
-Prerequisites: JDK 21, Maven 3.9+, Node 20+, Docker Desktop.
+Prerequisites: JDK 21, Node 20+, Docker Desktop. Maven is not needed: the repo has a wrapper (`mvnw`).
 
-```bash
-# 1. Start only PostgreSQL (from the repo root)
+```powershell
+# 1. Settings + PostgreSQL (from the repo root)
 copy .env.example .env          # macOS/Linux: cp .env.example .env
 docker compose up -d
 
-# 2. Backend (new terminal) — seeds synthetic demo data on first start
+# 2. Backend (new terminal); reads ../.env and seeds synthetic demo data on first start
 cd backend
-set MEDIQ_SEED_DEMO_DATA=true   # PowerShell: $env:MEDIQ_SEED_DEMO_DATA="true"   bash: export MEDIQ_SEED_DEMO_DATA=true
-mvn spring-boot:run
+.\mvnw spring-boot:run          # macOS/Linux: ./mvnw spring-boot:run
 #   -> http://localhost:8080/actuator/health  returns {"status":"UP"}
 
 # 3. Frontend (new terminal)
@@ -62,9 +61,12 @@ npm run dev
 #   -> http://localhost:5173
 ```
 
+**Port already in use?** Change `MEDIQ_DB_PORT`, `MEDIQ_SERVER_PORT`, `MEDIQ_DEV_PORT` or `MEDIQ_WEB_PORT` in `.env`.
+Docker Compose, the backend, the tests and the Vite proxy all read that one file.
+
 Stop: `Ctrl+C` in the backend/frontend terminals, then `docker compose down` (add `-v` to also delete the data).
 
-Everything in containers instead: `docker compose --profile app up -d --build` then open http://localhost:8081
+Everything in containers instead: `docker compose --profile app up -d --build` then open http://localhost:8081 (`MEDIQ_WEB_PORT`)
 (needs `MEDIQ_JWT_SECRET` in `.env`).
 
 ### Demo accounts (synthetic, only when `MEDIQ_SEED_DEMO_DATA=true`)
@@ -86,7 +88,7 @@ polls until the backend confirms.
 
 ```bash
 cd backend
-mvn test        # 35 tests: unit + integration against PostgreSQL (database mediq_test)
+./mvnw test     # 35 tests: unit + integration against PostgreSQL (database mediq_test)
 cd ../frontend
 npm run build   # TypeScript type-check + production build
 ```

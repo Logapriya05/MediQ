@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: ${MEDIQ_TEST_DB_URL:jdbc:postgresql://localhost:5432/mediq_test}
+    url: ${MEDIQ_TEST_DB_URL:jdbc:postgresql://localhost:${MEDIQ_DB_PORT:5432}/mediq_test}
     username: ${MEDIQ_DB_USER:mediq}
     password: ${MEDIQ_DB_PASSWORD:mediq}
     hikari:
