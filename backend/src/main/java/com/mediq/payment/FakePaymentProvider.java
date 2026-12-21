@@ -5,11 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mediq.common.MediqProperties;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,11 +17,11 @@ import java.util.UUID;
  */
 @Component
 public class FakePaymentProvider implements PaymentProvider {
-    private final byte[] secret;
+    private final String secret;
     private final ObjectMapper mapper;
 
     public FakePaymentProvider(MediqProperties props, ObjectMapper mapper) {
-        this.secret = props.payments().fake().webhookSecret().getBytes(StandardCharsets.UTF_8);
+        this.secret = props.payments().fake().webhookSecret();
         this.mapper = mapper;
     }
 
@@ -39,26 +34,24 @@ public class FakePaymentProvider implements PaymentProvider {
         return "order_fake_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
     }
 
-    public String sign(String rawBody) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret, "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(rawBody.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            throw new IllegalStateException("HMAC unavailable", e);
-        }
+    /** Refunds succeed immediately; the id is derived from the key, so a repeated call returns the same refund. */
+    @Override
+    public RefundResult refund(String providerPaymentId, long amountMinor, String idempotencyKey) {
+        return new RefundResult("rfnd_fake_" + idempotencyKey, RefundState.PROCESSED);
     }
+
+    @Override
+    public RefundResult fetchRefund(String refundId) { return new RefundResult(refundId, RefundState.PROCESSED); }
+
+    public String sign(String rawBody) { return HmacSignature.sign(secret, rawBody); }
 
     @Override
     public boolean verifySignature(String rawBody, String signature) {
-        if (signature == null || signature.isBlank()) return false;
-        byte[] expected = sign(rawBody).getBytes(StandardCharsets.US_ASCII);
-        byte[] actual = signature.trim().toLowerCase().getBytes(StandardCharsets.US_ASCII);
-        return MessageDigest.isEqual(expected, actual); // constant time: no timing side channel
+        return HmacSignature.matches(secret, rawBody, signature);
     }
 
     @Override
-    public Optional<ProviderEvent> parse(String rawBody) {
+    public Optional<ProviderEvent> parse(String rawBody, String ignoredEventId) {
         try {
             JsonNode root = mapper.readTree(rawBody);
             JsonNode data = root.path("data");
@@ -75,7 +68,7 @@ public class FakePaymentProvider implements PaymentProvider {
                 return Optional.empty();
             }
             return Optional.of(new ProviderEvent(id, type, kind, orderId, data.path("paymentId").asText(null),
-                    data.path("amountMinor").asLong(), data.path("currency").asText("")));
+                    data.path("amountMinor").asLong(), data.path("currency").asText(""), null));
         } catch (Exception e) {
             return Optional.empty();
         }

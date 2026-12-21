@@ -7,7 +7,7 @@ appointment. Doctors manage their weekly hours and leave; admins approve doctors
 
 It is the Java rewrite of my earlier MERN project *Prescripto* (renamed, new MediQ logo, re-themed from blue to the logo's deep teal and leaf green).
 The focus is backend correctness: **a slot can never be double-booked**, appointment and payment states are
-explicit state machines, and payments are confirmed **only** by signature-verified, deduplicated webhooks.
+explicit state machines, and payments are confirmed **only** by what the provider itself says (a signature-verified webhook or a server-to-server lookup).
 
 ![Home](docs/screenshots/home.png)
 
@@ -18,7 +18,7 @@ explicit state machines, and payments are confirmed **only** by signature-verifi
 | Backend | Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA, Spring Security (JWT, HS256), Bean Validation |
 | Database | PostgreSQL 16, Flyway migrations (`ddl-auto=validate`) |
 | Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
-| Tests | JUnit 5, Spring Boot Test, MockMvc, real PostgreSQL |
+| Tests | JUnit 5, Spring Boot Test, MockMvc, Testcontainers (real PostgreSQL) |
 | Dev/CI | Docker Compose (Postgres by default; app containers behind a profile), GitHub Actions |
 
 Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment`, `payment`, `notification`,
@@ -34,7 +34,9 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
 * **Payments:** the server computes the amount; the provider order is created outside any DB transaction;
   the webhook is verified (HMAC-SHA256, constant-time compare) over the raw body, deduplicated with
   `INSERT ... ON CONFLICT DO NOTHING`, amount/currency/order are checked, and only then do states change.
-  A late "captured" event for a cancelled/expired appointment never revives it; the payment goes to `REFUND_PENDING`.
+  A late "captured" event for a cancelled/expired appointment never revives it; the payment is refunded instead.
+* **Refunds** run in a background worker with idempotency keys, exponential backoff and an admin retry, so a slow
+  provider never blocks a cancellation and a retry never refunds twice.
 * **Ownership:** patients see only their appointments, doctors only theirs, and a doctor's schedule is always
   the caller's own (the id comes from the JWT, never from the URL). Non-owners get 404, not 403.
 * **Time zones:** weekly hours are stored in the doctor's local time; every slot is converted to a UTC instant
@@ -42,17 +44,16 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
 
 ## Run it locally (Windows, 8 GB RAM friendly)
 
-Prerequisites: JDK 21, Maven 3.9+, Node 20+, Docker Desktop.
+Prerequisites: JDK 21, Node 20+, Docker Desktop. Maven is not needed: the repo has a wrapper (`mvnw`).
 
-```bash
-# 1. Start only PostgreSQL (from the repo root)
+```powershell
+# 1. Settings + PostgreSQL (from the repo root)
 copy .env.example .env          # macOS/Linux: cp .env.example .env
 docker compose up -d
 
-# 2. Backend (new terminal) — seeds synthetic demo data on first start
+# 2. Backend (new terminal); reads ../.env and seeds synthetic demo data on first start
 cd backend
-set MEDIQ_SEED_DEMO_DATA=true   # PowerShell: $env:MEDIQ_SEED_DEMO_DATA="true"   bash: export MEDIQ_SEED_DEMO_DATA=true
-mvn spring-boot:run
+.\mvnw spring-boot:run          # macOS/Linux: ./mvnw spring-boot:run
 #   -> http://localhost:8080/actuator/health  returns {"status":"UP"}
 
 # 3. Frontend (new terminal)
@@ -62,9 +63,12 @@ npm run dev
 #   -> http://localhost:5173
 ```
 
+**Port already in use?** Change `MEDIQ_DB_PORT`, `MEDIQ_SERVER_PORT`, `MEDIQ_DEV_PORT` or `MEDIQ_WEB_PORT` in `.env`.
+Docker Compose, the backend, the tests and the Vite proxy all read that one file.
+
 Stop: `Ctrl+C` in the backend/frontend terminals, then `docker compose down` (add `-v` to also delete the data).
 
-Everything in containers instead: `docker compose --profile app up -d --build` then open http://localhost:8081
+Everything in containers instead: `docker compose --profile app up -d --build` then open http://localhost:8081 (`MEDIQ_WEB_PORT`)
 (needs `MEDIQ_JWT_SECRET` in `.env`).
 
 ### Demo accounts (synthetic, only when `MEDIQ_SEED_DEMO_DATA=true`)
@@ -82,17 +86,45 @@ Demo flow: log in as a patient, open a doctor, pick a slot, **Book**, then **Pay
 The test checkout asks the backend to send a *signed* webhook through the real webhook code path; the page then
 polls until the backend confirms.
 
+### Razorpay Test Mode
+
+The default provider is an offline fake. To use Razorpay's sandbox instead (no real money moves):
+
+1. Razorpay Dashboard, **Test Mode** > Account & Settings > API Keys: generate a key.
+2. In `.env` set `MEDIQ_PAYMENT_PROVIDER=razorpay`, `MEDIQ_RAZORPAY_KEY_ID`, `MEDIQ_RAZORPAY_KEY_SECRET` and a random
+   `MEDIQ_RAZORPAY_WEBHOOK_SECRET`. Restart the backend. Live keys are refused at startup.
+3. Pay with one of [Razorpay's test cards](https://razorpay.com/docs/payments/payments/test-card-details/) or the UPI id `success@razorpay`.
+
+Payments and refunds already work like this on localhost: when checkout closes, the backend asks Razorpay's API for the
+result, and the refund worker polls. To also receive **webhooks**, Razorpay needs a public HTTPS URL (it rejects
+`localhost`): expose the backend port with a tunnel, then add a webhook in the dashboard for
+`https://<public-host>/api/v1/payments/webhooks/razorpay` with the same secret and the events `payment.authorized`,
+`payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`.
+
 ## Tests
 
 ```bash
 cd backend
-mvn test        # 35 tests: unit + integration against PostgreSQL (database mediq_test)
+./mvnw test     # 51 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
 npm run build   # TypeScript type-check + production build
 ```
 
-Integration tests need the `mediq_test` database. Docker Compose creates it on first start
-(`docker/postgres-init`). Override with `MEDIQ_TEST_DB_URL`.
+Testcontainers starts and removes the test database, so your demo data is never touched. To use an existing database
+instead, set `MEDIQ_TEST_DB_URL` as a real environment variable, for example to the `mediq_test` database that Docker
+Compose creates. The tests truncate every table in it.
+
+## Rate limits
+
+| What | Limit | Counted per |
+|---|---|---|
+| Login | 20 per minute | IP |
+| Wrong passwords | 10 per 15 minutes, cleared by a successful login | account |
+| Registration | 10 per hour | IP |
+| Booking and rescheduling | 10 per minute | user |
+| Payment order / payment sync | 10 / 30 per minute | user |
+
+Exceeding one returns `429 RATE_LIMITED` with a `Retry-After` header.
 
 ## API
 
@@ -104,16 +136,16 @@ Full examples: [docs/api-examples.md](docs/api-examples.md).
 | Auth | `POST /auth/register`, `POST /auth/register-doctor`, `POST /auth/login`, `GET /me`, `PATCH /me` |
 | Discovery | `GET /specialties`, `GET /doctors?specialty=&date=&page=&size=`, `GET /doctors/{id}`, `GET /doctors/{id}/availability?from=&to=` |
 | Appointments | `POST /appointments`, `GET /appointments`, `GET /appointments/{id}`, `POST /appointments/{id}/cancel`, `POST /appointments/{id}/reschedule` |
-| Payments | `POST /appointments/{id}/payment-order`, `GET /appointments/{id}/payment`, `POST /payments/webhooks/{provider}` |
+| Payments | `POST /appointments/{id}/payment-order`, `GET /appointments/{id}/payment`, `POST /appointments/{id}/payment/sync`, `POST /payments/webhooks/{provider}` |
 | Doctor | `GET/PUT /doctor/schedule`, `GET/POST /doctor/schedule-exceptions`, `DELETE /doctor/schedule-exceptions/{id}`, `GET /doctor/appointments`, `POST /doctor/appointments/{id}/complete`, `POST /doctor/appointments/{id}/no-show`, `GET/PATCH /doctor/profile` |
-| Admin | `GET /admin/dashboard`, `GET /admin/doctors`, `POST /admin/doctors/{id}/approve`, `POST /admin/doctors/{id}/reject`, `GET /admin/appointments`, `GET /admin/audit-events` |
+| Admin | `GET /admin/dashboard`, `GET /admin/doctors`, `POST /admin/doctors/{id}/approve`, `POST /admin/doctors/{id}/reject`, `GET /admin/appointments`, `POST /admin/appointments/{id}/retry-refund`, `GET /admin/audit-events` |
 | Other | `GET /notifications`, `POST /notifications/{id}/read`, dev-only `POST /dev/fake-payments/{appointmentId}/simulate` |
 
 ## Environment variables
 
 See [.env.example](.env.example). Key ones: `MEDIQ_DB_URL`, `MEDIQ_DB_USER`, `MEDIQ_DB_PASSWORD`,
 `MEDIQ_JWT_SECRET` (32+ chars), `MEDIQ_FAKE_WEBHOOK_SECRET`, `MEDIQ_FAKE_SIMULATOR_ENABLED` (must be `false`
-outside local dev), `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`.
+outside local dev), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`.
 
 ## Screenshots
 
@@ -127,8 +159,8 @@ outside local dev), `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ
 
 ## Limitations
 
-Honest list in [docs/known-limitations.md](docs/known-limitations.md). Highlights: the payment provider is a
-local fake (no Razorpay/Stripe sandbox yet), refunds stop at `REFUND_PENDING`, no rate limiting yet, and
-the integration tests use a local PostgreSQL rather than Testcontainers.
+Honest list in [docs/known-limitations.md](docs/known-limitations.md). Highlights: payments are
+Razorpay Test Mode only, refunds are always for the full amount, and rate limits are counted
+in memory, so they hold for a single backend instance.
 
 Project docs: [DAILY_LOG.md](DAILY_LOG.md) · [DECISIONS.md](DECISIONS.md) · [docs/architecture.md](docs/architecture.md)

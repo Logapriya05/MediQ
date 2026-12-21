@@ -62,3 +62,17 @@
 * **Decision:** `*IT` tests run with `mvn test` against `MEDIQ_TEST_DB_URL` (default local `mediq_test`), truncating tables per test.
 * **Alternatives:** H2 (no exclusion constraints / row-lock semantics, would prove nothing); Testcontainers (preferred,
   planned for Phase 2, but no Docker in the build environment).
+
+## ADR-011 Razorpay adapter without its SDK, plus a server-side payment lookup
+* **Context:** ADR-008 left the real provider open. Razorpay cannot deliver webhooks to `localhost`.
+* **Decision:** `RazorpayPaymentProvider` uses Spring's `RestClient` for the few endpoints needed. Webhooks stay the main
+  path (deduplicated by `X-Razorpay-Event-Id`); `payment/sync` asks Razorpay's API when checkout closes. The browser's
+  checkout response is never used, not even its signature.
+* **Consequences:** the sandbox works on a laptop without a tunnel. Only Test Mode keys are accepted.
+
+## ADR-012 Refunds run in a background worker, not inside the cancellation
+* **Decision:** cancelling commits `REFUND_PENDING`; `RefundService` claims due rows, calls the provider outside any
+  transaction with an idempotency key, and stores the result.
+* **Alternatives:** refund inside the cancel request (provider outage blocks cancellation; a rollback after a successful
+  refund loses track of money); a message broker (not worth it for one job at this scale).
+* **Consequences:** refunds take a few seconds to show; the UI refreshes while one is pending.

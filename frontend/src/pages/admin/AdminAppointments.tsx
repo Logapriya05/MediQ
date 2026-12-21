@@ -13,6 +13,10 @@ export default function AdminAppointments() {
     try { await api.post(`/api/v1/appointments/${a.id}/cancel`, { reason: 'Cancelled by admin' }); list.reload() }
     catch (e) { toast.error(errorMessage(e)) }
   }
+  const retryRefund = async (a: Appointment) => {
+    try { await api.post(`/api/v1/admin/appointments/${a.id}/retry-refund`); toast.success('Refund queued again'); list.reload() }
+    catch (e) { toast.error(errorMessage(e)) }
+  }
   return (
     <div>
       <h1 className='text-xl font-medium mb-4'>All appointments</h1>
@@ -31,7 +35,8 @@ export default function AdminAppointments() {
                   <td className='p-3'>{a.id}</td><td className='p-3'>{a.patientName}</td><td className='p-3'>{a.doctorName}</td>
                   <td className='p-3'>{fmtDateTime(a.startAt, a.doctorTimezone)}</td><td className='p-3'>{fmtMoney(a.fee, a.currency)}</td>
                   <td className='p-3 space-x-1'><StatusBadge status={a.status} />{a.paymentStatus && <StatusBadge status={a.paymentStatus} prefix='pay' />}</td>
-                  <td className='p-3'>{(a.status === 'CONFIRMED' || a.status === 'PENDING_PAYMENT') && <button className='text-red-600 underline' onClick={() => cancel(a)}>Cancel</button>}</td>
+                  <td className='p-3'>{(a.status === 'CONFIRMED' || a.status === 'PENDING_PAYMENT') && <button className='text-red-600 underline' onClick={() => cancel(a)}>Cancel</button>}
+                    {a.paymentStatus === 'REFUND_FAILED' && <button className='text-primary underline' onClick={() => retryRefund(a)}>Retry refund</button>}</td>
                 </tr>
               ))}
             </tbody>

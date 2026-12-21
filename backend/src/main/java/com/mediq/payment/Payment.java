@@ -42,6 +42,24 @@ public class Payment {
     @Column(name = "idempotency_key")
     private String idempotencyKey;
 
+    @Column(name = "provider_refund_id")
+    private String providerRefundId;
+
+    @Column(name = "refund_round", nullable = false)
+    private int refundRound;
+
+    @Column(name = "refund_attempts", nullable = false)
+    private int refundAttempts;
+
+    @Column(name = "refund_next_attempt_at")
+    private Instant refundNextAttemptAt;
+
+    @Column(name = "refund_last_error")
+    private String refundLastError;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
+
     @Version
     private long version;
 
@@ -80,6 +98,58 @@ public class Payment {
     }
 
     public void setProviderPaymentId(String providerPaymentId) { this.providerPaymentId = providerPaymentId; }
+
+    // --- Refund lifecycle (always a full refund; executed by RefundService) ---
+
+    public void requestRefund(Instant now) {
+        transitionTo(PaymentStatus.REFUND_PENDING, now);
+        this.refundNextAttemptAt = now;
+    }
+
+    public boolean isRefundDue(Instant now) {
+        return status == PaymentStatus.REFUND_PENDING && (refundNextAttemptAt == null || !refundNextAttemptAt.isAfter(now));
+    }
+
+    public void scheduleRefundCheck(Instant at, Instant now) {
+        this.refundNextAttemptAt = at;
+        this.updatedAt = now;
+    }
+
+    public void countRefundAttempt(String error) {
+        this.refundAttempts++;
+        this.refundLastError = truncate(error);
+    }
+
+    public void completeRefund(Instant now) {
+        transitionTo(PaymentStatus.REFUNDED, now);
+        this.refundedAt = now;
+        this.refundNextAttemptAt = null;
+        this.refundLastError = null;
+    }
+
+    public void failRefund(String error, Instant now) {
+        transitionTo(PaymentStatus.REFUND_FAILED, now);
+        this.refundNextAttemptAt = null;
+        this.refundLastError = truncate(error);
+    }
+
+    /** New round = new idempotency key. Safe because the provider refuses to refund more than was captured. */
+    public void retryRefund(Instant now) {
+        requestRefund(now);
+        this.refundRound++;
+        this.refundAttempts = 0;
+        this.providerRefundId = null;
+    }
+
+    public String refundIdempotencyKey() { return "refund-" + internalReference + "-" + refundRound; }
+
+    private static String truncate(String s) { return s == null || s.length() <= 300 ? s : s.substring(0, 300); }
+
+    public void setProviderRefundId(String providerRefundId) { this.providerRefundId = providerRefundId; }
+    public String getProviderRefundId() { return providerRefundId; }
+    public int getRefundAttempts() { return refundAttempts; }
+    public String getRefundLastError() { return refundLastError; }
+    public Instant getRefundedAt() { return refundedAt; }
 
     public Long getId() { return id; }
     public Long getAppointmentId() { return appointmentId; }

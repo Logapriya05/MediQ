@@ -56,4 +56,12 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     long countByStatus(AppointmentStatus status);
 
     long countByDoctorUserIdAndStatus(Long doctorId, AppointmentStatus status);
+
+    /**
+     * Serialises slot changes for ONE doctor until the current transaction ends. The exclusion constraint alone is
+     * already correct, but inserts that race for the same range wait on each other and PostgreSQL can break the tie
+     * with "deadlock detected" (a 500). Taking this lock first makes the losers wait, re-check, and get a clean 409.
+     */
+    @Query(value = "select 1 from (select pg_advisory_xact_lock(:doctorId)) l", nativeQuery = true)
+    int lockDoctorCalendar(long doctorId);
 }

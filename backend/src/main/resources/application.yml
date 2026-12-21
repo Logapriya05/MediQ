@@ -1,8 +1,11 @@
 spring:
   application:
     name: mediq
+  config:
+    # The repo-root .env, so `mvn spring-boot:run` and docker compose share one file. Real env vars win.
+    import: "optional:file:../.env[.properties]"
   datasource:
-    url: ${MEDIQ_DB_URL:jdbc:postgresql://localhost:5432/mediq}
+    url: ${MEDIQ_DB_URL:jdbc:postgresql://localhost:${MEDIQ_DB_PORT:5432}/mediq}
     username: ${MEDIQ_DB_USER:mediq}
     password: ${MEDIQ_DB_PASSWORD:mediq}
     hikari:
@@ -22,7 +25,7 @@ spring:
       write-dates-as-timestamps: false
 
 server:
-  port: ${PORT:8080}
+  port: ${PORT:${MEDIQ_SERVER_PORT:8080}}
 
 management:
   endpoints:
@@ -40,7 +43,7 @@ mediq:
     secret: ${MEDIQ_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
     ttl-minutes: ${MEDIQ_JWT_TTL_MINUTES:120}
   cors:
-    allowed-origins: ${MEDIQ_CORS_ORIGINS:http://localhost:5173}
+    allowed-origins: ${MEDIQ_CORS_ORIGINS:http://localhost:${MEDIQ_DEV_PORT:5173}}
   booking:
     payment-hold-minutes: ${MEDIQ_PAYMENT_HOLD_MINUTES:15}
     cancellation-cutoff-hours: ${MEDIQ_CANCEL_CUTOFF_HOURS:2}
@@ -48,10 +51,20 @@ mediq:
     availability-max-days: 14
     expiry-sweep-ms: 60000
   payments:
+    # "fake" (offline test checkout) or "razorpay" (Test Mode keys required)
+    provider: ${MEDIQ_PAYMENT_PROVIDER:fake}
+    refund-sweep-ms: 10000
+    razorpay:
+      base-url: https://api.razorpay.com
+      key-id: ${MEDIQ_RAZORPAY_KEY_ID:}
+      key-secret: ${MEDIQ_RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${MEDIQ_RAZORPAY_WEBHOOK_SECRET:}
     fake:
       webhook-secret: ${MEDIQ_FAKE_WEBHOOK_SECRET:dev-only-webhook-secret}
       # Lets the UI act as the "provider" in local demos. Must be false in production.
       simulator-enabled: ${MEDIQ_FAKE_SIMULATOR_ENABLED:true}
+  rate-limit:
+    enabled: ${MEDIQ_RATE_LIMIT_ENABLED:true}
   seed:
     enabled: ${MEDIQ_SEED_DEMO_DATA:false}
     demo-password: ${MEDIQ_DEMO_PASSWORD:Demo@12345}

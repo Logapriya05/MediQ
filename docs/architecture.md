@@ -45,7 +45,7 @@ provider ──webhook──▶ verify HMAC over raw body ─▶ parse
                             lock appointment, lock payment
                             check amount + currency + order
                             Payment → CAPTURED; Appointment PENDING_PAYMENT → CONFIRMED
-                            (or Payment → REFUND_PENDING if appointment already CANCELLED/EXPIRED)
+                            (or Payment → REFUND_PENDING, then refunded, if appointment already CANCELLED/EXPIRED)
                             audit + notification event]
 ```
 
@@ -53,6 +53,21 @@ The event row and the state change commit together. If processing throws, both r
 provider's retry is processed normally.
 
 Lock order is always **appointment, then payment** (booking/cancel/expiry/webhook), which avoids deadlocks.
+
+If a webhook is late or cannot reach the server, the browser calls `POST /appointments/{id}/payment/sync` when checkout
+closes. It sends no payment data: the backend asks the provider's API which payments the order has and runs the same
+checks as for a webhook.
+
+### Refunds
+
+```text
+cancel / late capture ──▶ [tx: Payment → REFUND_PENDING]
+RefundService (10 s) ──▶ [tx: claim row for 2 min] ─▶ [no tx: provider.refund(idempotency key)] ─▶ [tx: store result]
+      processed → REFUNDED      pending → poll or refund.processed webhook      failed → REFUND_FAILED
+```
+
+Errors are retried with the same idempotency key and exponential backoff. After 8 attempts, or when the provider reports
+a definitive failure, the payment becomes `REFUND_FAILED` and an admin can retry it with a new key.
 
 ### Expiry
 
@@ -64,7 +79,7 @@ exclusion constraint only covers active statuses.
 
 Appointment: `PENDING_PAYMENT → CONFIRMED | CANCELLED | EXPIRED`, `CONFIRMED → CANCELLED | COMPLETED | NO_SHOW`;
 all others terminal. Payment: `CREATED → PENDING | FAILED`, `PENDING → AUTHORIZED | CAPTURED | FAILED`,
-`AUTHORIZED → CAPTURED | FAILED`, `FAILED → CAPTURED`, `CAPTURED → REFUND_PENDING → REFUNDED`.
+`AUTHORIZED → CAPTURED | FAILED`, `FAILED → CAPTURED`, `CAPTURED → REFUND_PENDING → REFUNDED | REFUND_FAILED`, `REFUND_FAILED → REFUND_PENDING | REFUNDED`.
 Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 
 ## Security model

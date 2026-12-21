@@ -3,6 +3,7 @@ package com.mediq.auth;
 import com.mediq.audit.AuditService;
 import com.mediq.auth.AuthDtos.*;
 import com.mediq.common.ApiException;
+import com.mediq.common.RateLimiter;
 import com.mediq.doctor.DoctorProfile;
 import com.mediq.doctor.DoctorProfileRepository;
 import com.mediq.doctor.SpecialtyRepository;
@@ -14,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 
+import java.time.Duration;
+import java.util.Locale;
+
 @Service
 public class AuthService {
     private final UserRepository users;
@@ -22,11 +26,16 @@ public class AuthService {
     private final SpecialtyRepository specialties;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private static final int MAX_FAILED_LOGINS = 10;
+    private static final Duration FAILED_LOGIN_WINDOW = Duration.ofMinutes(15);
+
     private final AuditService audit;
+    private final RateLimiter limiter;
 
     public AuthService(UserRepository users, PatientProfileRepository patients, DoctorProfileRepository doctors,
                        SpecialtyRepository specialties, PasswordEncoder passwordEncoder, JwtService jwtService,
-                       AuditService audit) {
+                       AuditService audit, RateLimiter limiter) {
+        this.limiter = limiter;
         this.users = users;
         this.patients = patients;
         this.doctors = doctors;
@@ -67,10 +76,17 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public TokenResponse login(LoginRequest req) {
+        // Wrong passwords are also counted per account, so guessing from many IPs is stopped too.
+        String failures = "login-failed|" + req.email().trim().toLowerCase(Locale.ROOT);
+        limiter.check(failures, MAX_FAILED_LOGINS);
         // Same error for unknown email and wrong password: do not reveal which accounts exist.
         User user = users.findByEmailIgnoreCase(req.email().trim())
                 .filter(u -> passwordEncoder.matches(req.password(), u.getPasswordHash()))
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password"));
+                .orElseThrow(() -> {
+                    limiter.record(failures, FAILED_LOGIN_WINDOW);
+                    return new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password");
+                });
+        limiter.reset(failures);
         if (user.getStatus() != User.Status.ACTIVE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "This account is disabled");
         }

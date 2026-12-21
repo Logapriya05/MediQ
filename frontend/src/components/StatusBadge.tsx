@@ -10,6 +10,7 @@ const styles: Record<string, string> = {
   CREATED: 'bg-amber-50 text-amber-700 border-amber-200',
   FAILED: 'bg-red-50 text-red-600 border-red-200',
   REFUND_PENDING: 'bg-sky-50 text-sky-700 border-sky-200',
+  REFUND_FAILED: 'bg-red-50 text-red-600 border-red-200',
   REFUNDED: 'bg-zinc-100 text-zinc-600 border-zinc-200',
   APPROVED: 'bg-primary-light text-primary-dark border-primary-border',
   REJECTED: 'bg-red-50 text-red-600 border-red-200',
@@ -18,7 +19,7 @@ const styles: Record<string, string> = {
 export default function StatusBadge({ status, prefix }: { status: string; prefix?: string }) {
   return (
     <span className={`inline-block text-xs border rounded-full px-2.5 py-0.5 ${styles[status] ?? 'bg-zinc-100 text-zinc-600'}`}>
-      {prefix ? `${prefix}: ` : ''}{status.replace('_', ' ').toLowerCase()}
+      {prefix ? `${prefix}: ` : ''}{status.replace(/_/g, ' ').toLowerCase()}
     </span>
   )
 }

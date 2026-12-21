@@ -14,18 +14,42 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.time.*;
 
 /**
  * Integration tests run against a real PostgreSQL (the exclusion constraint and row locks are
- * PostgreSQL features, so an in-memory DB would prove nothing). DB: MEDIQ_TEST_DB_URL.
+ * PostgreSQL features, so an in-memory DB would prove nothing).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 public abstract class IntegrationTestBase {
+    /**
+     * One throwaway PostgreSQL for the whole test run; Testcontainers removes it afterwards.
+     * Set MEDIQ_TEST_DB_URL to use an existing EMPTY database instead: these tests truncate every table.
+     */
+    private static final PostgreSQLContainer<?> POSTGRES = System.getenv("MEDIQ_TEST_DB_URL") == null
+            ? new PostgreSQLContainer<>("postgres:16-alpine") : null;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        if (POSTGRES != null) {
+            POSTGRES.start(); // does nothing when already running
+            registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+            registry.add("spring.datasource.username", POSTGRES::getUsername);
+            registry.add("spring.datasource.password", POSTGRES::getPassword);
+        } else {
+            registry.add("spring.datasource.url", () -> System.getenv("MEDIQ_TEST_DB_URL"));
+            registry.add("spring.datasource.username", () -> System.getenv().getOrDefault("MEDIQ_DB_USER", "mediq"));
+            registry.add("spring.datasource.password", () -> System.getenv().getOrDefault("MEDIQ_DB_PASSWORD", "mediq"));
+        }
+    }
+
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected UserRepository users;
     @Autowired protected PatientProfileRepository patients;

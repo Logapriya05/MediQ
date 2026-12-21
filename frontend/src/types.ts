@@ -32,7 +32,7 @@ export interface Slot { startAt: string; endAt: string }
 export interface Availability { doctorId: number; timezone: string; slots: Slot[] }
 
 export type AppointmentStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW' | 'EXPIRED'
-export type PaymentStatus = 'CREATED' | 'PENDING' | 'AUTHORIZED' | 'CAPTURED' | 'FAILED' | 'REFUND_PENDING' | 'REFUNDED'
+export type PaymentStatus = 'CREATED' | 'PENDING' | 'AUTHORIZED' | 'CAPTURED' | 'FAILED' | 'REFUND_PENDING' | 'REFUND_FAILED' | 'REFUNDED'
 
 export interface Appointment {
   id: number; doctorId: number; doctorName: string; doctorSpecialty: string; doctorImageUrl: string | null
@@ -44,7 +44,8 @@ export interface Appointment {
 
 export interface Payment {
   id: number; appointmentId: number; provider: string; providerOrderId: string | null
-  amount: number; currency: string; status: PaymentStatus; updatedAt: string
+  amount: number; currency: string; status: PaymentStatus; refundedAt: string | null; updatedAt: string
+  checkoutKey: string | null
 }
 
 export interface ScheduleRule { weekday: number; startTime: string; endTime: string; slotDurationMinutes: number }

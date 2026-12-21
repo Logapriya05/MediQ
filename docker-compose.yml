@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-mediq}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mediq}
     ports:
-      - "5432:5432"
+      - "${MEDIQ_DB_PORT:-5432}:5432"
     volumes:
       - mediq-pgdata:/var/lib/postgresql/data
       - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
@@ -32,12 +32,17 @@ services:
       MEDIQ_JWT_SECRET: ${MEDIQ_JWT_SECRET:?set MEDIQ_JWT_SECRET in .env}
       MEDIQ_FAKE_WEBHOOK_SECRET: ${MEDIQ_FAKE_WEBHOOK_SECRET:-dev-only-webhook-secret}
       MEDIQ_FAKE_SIMULATOR_ENABLED: ${MEDIQ_FAKE_SIMULATOR_ENABLED:-true}
+      MEDIQ_PAYMENT_PROVIDER: ${MEDIQ_PAYMENT_PROVIDER:-fake}
+      MEDIQ_RAZORPAY_KEY_ID: ${MEDIQ_RAZORPAY_KEY_ID:-}
+      MEDIQ_RAZORPAY_KEY_SECRET: ${MEDIQ_RAZORPAY_KEY_SECRET:-}
+      MEDIQ_RAZORPAY_WEBHOOK_SECRET: ${MEDIQ_RAZORPAY_WEBHOOK_SECRET:-}
       MEDIQ_SEED_DEMO_DATA: ${MEDIQ_SEED_DEMO_DATA:-true}
       MEDIQ_DEMO_PASSWORD: ${MEDIQ_DEMO_PASSWORD:-Demo@12345}
-      MEDIQ_CORS_ORIGINS: http://localhost:8081
+      MEDIQ_CORS_ORIGINS: http://localhost:${MEDIQ_WEB_PORT:-8081}
+      SERVER_FORWARD_HEADERS_STRATEGY: native # behind nginx: use the real client IP for rate limits
       JAVA_TOOL_OPTIONS: -Xmx384m -XX:+UseSerialGC
     ports:
-      - "8080:8080"
+      - "${MEDIQ_SERVER_PORT:-8080}:8080"
 
   frontend:
     profiles: ["app"]
@@ -45,7 +50,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "8081:80"
+      - "${MEDIQ_WEB_PORT:-8081}:80"
 
 volumes:
   mediq-pgdata:

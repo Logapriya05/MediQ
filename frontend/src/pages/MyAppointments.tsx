@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
 import { api, errorMessage } from '../api'
 import { useApi } from '../useApi'
+import { useAuth } from '../auth'
+import { openRazorpay } from '../razorpay'
 import type { Appointment, Page, Payment, Slot } from '../types'
 import { fmtDateTime, fmtMoney, fmtTime } from '../format'
 import StatusBadge from '../components/StatusBadge'
@@ -12,10 +14,20 @@ import { Empty, ErrorBox, Loading } from '../components/States'
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 export default function MyAppointments() {
+  const { user } = useAuth()
   const list = useApi(() => api.get<Page<Appointment>>('/api/v1/appointments?size=50'), [])
   const [paying, setPaying] = useState<{ appt: Appointment; payment: Payment } | null>(null)
   const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
+
+  // A refund is executed in the background shortly after a cancellation, so refresh until it settles.
+  const refunding = list.data?.content.some(a => a.paymentStatus === 'REFUND_PENDING') ?? false
+  const { reload } = list
+  useEffect(() => {
+    if (!refunding) return
+    const t = setInterval(reload, 10_000)
+    return () => clearInterval(t)
+  }, [refunding, reload])
 
   const replace = (a: Appointment) => list.setData(d => d && { ...d, content: d.content.map(x => x.id === a.id ? a : x) })
 
@@ -24,8 +36,22 @@ export default function MyAppointments() {
     try {
       // Same key for retries of the same appointment => the server returns the same order.
       const payment = await api.post<Payment>(`/api/v1/appointments/${a.id}/payment-order`, {}, { 'Idempotency-Key': `appt-${a.id}` })
-      setPaying({ appt: a, payment })
+      if (payment.provider === 'razorpay') await payWithRazorpay(a, payment)
+      else setPaying({ appt: a, payment })
     } catch (e) { toast.error(errorMessage(e)); list.reload() } finally { setBusyId(null) }
+  }
+
+  const payWithRazorpay = async (a: Appointment, payment: Payment) => {
+    const submitted = await openRazorpay(payment, { description: `${a.doctorName}, ${fmtDateTime(a.startAt, a.doctorTimezone)}`, user })
+    // Whatever checkout told the browser is not trusted: the backend asks Razorpay itself.
+    for (let i = 0; i < (submitted ? 10 : 1); i++) {
+      if (i > 0) await sleep(1500)
+      await api.post(`/api/v1/appointments/${a.id}/payment/sync`)
+      const latest = await api.get<Appointment>(`/api/v1/appointments/${a.id}`)
+      replace(latest)
+      if (latest.status === 'CONFIRMED') { toast.success('Payment verified. Appointment confirmed!'); return }
+    }
+    toast.info(submitted ? 'Razorpay has not confirmed this payment yet. Refresh in a moment.' : 'Payment not completed. Your slot is still held.')
   }
 
   const cancel = async (a: Appointment) => {
@@ -33,7 +59,7 @@ export default function MyAppointments() {
     setBusyId(a.id)
     try {
       replace(await api.post<Appointment>(`/api/v1/appointments/${a.id}/cancel`, { reason: 'Cancelled by patient' }))
-      toast.success('Appointment cancelled')
+      toast.success(a.paymentStatus === 'CAPTURED' ? 'Appointment cancelled. Your refund is on its way.' : 'Appointment cancelled')
     } catch (e) { toast.error(errorMessage(e)) } finally { setBusyId(null) }
   }
 
@@ -60,6 +86,9 @@ export default function MyAppointments() {
               </div>
               {a.status === 'PENDING_PAYMENT' && a.expiresAt &&
                 <p className='text-xs text-amber-700 mt-1'>Slot held until {fmtTime(a.expiresAt, a.doctorTimezone)}. Pay before then to confirm.</p>}
+              {a.paymentStatus === 'REFUND_PENDING' && <p className='text-xs text-sky-700 mt-1'>Your refund is being processed.</p>}
+              {a.paymentStatus === 'REFUND_FAILED' && <p className='text-xs text-red-600 mt-1'>Your refund is delayed. Our team has been asked to look at it.</p>}
+              {a.paymentStatus === 'REFUNDED' && <p className='text-xs text-zinc-500 mt-1'>Refunded in full. Banks can take a few working days to show it.</p>}
             </div>
             <div className='col-span-2 flex flex-col gap-2 justify-end text-sm text-center'>
               {a.status === 'PENDING_PAYMENT' &&
