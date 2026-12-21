@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${MEDIQ_TEST_DB_URL:jdbc:postgresql://localhost:5432/mediq_test}
+    username: ${MEDIQ_DB_USER:mediq}
+    password: ${MEDIQ_DB_PASSWORD:mediq}
+    hikari:
+      maximum-pool-size: 20
+mediq:
+  seed:
+    enabled: false
+  booking:
+    expiry-sweep-ms: 3600000

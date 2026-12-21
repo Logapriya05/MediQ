@@ -1,0 +1,13 @@
+# Java
+backend/target/
+*.class
+# Node
+frontend/node_modules/
+frontend/dist/
+# Env / IDE
+.env
+*.local
+.idea/
+.vscode/
+*.iml
+.DS_Store

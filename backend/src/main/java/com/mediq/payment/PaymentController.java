@@ -1,0 +1,43 @@
+package com.mediq.payment;
+
+import com.mediq.auth.CurrentUser;
+import com.mediq.payment.PaymentDtos.*;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1")
+public class PaymentController {
+    private final PaymentService service;
+
+    public PaymentController(PaymentService service) { this.service = service; }
+
+    @PostMapping("/appointments/{appointmentId}/payment-order")
+    @PreAuthorize("hasRole('PATIENT')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PaymentDto createOrder(@PathVariable Long appointmentId,
+                                  @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                  Authentication auth) {
+        String key = idempotencyKey == null || idempotencyKey.isBlank() ? null
+                : idempotencyKey.trim().substring(0, Math.min(idempotencyKey.trim().length(), 100));
+        return service.createOrder(CurrentUser.from(auth), appointmentId, key);
+    }
+
+    @GetMapping("/appointments/{appointmentId}/payment")
+    public PaymentDto payment(@PathVariable Long appointmentId, Authentication auth) {
+        return service.latestForAppointment(CurrentUser.from(auth), appointmentId);
+    }
+
+    /**
+     * Provider webhook. Body is read as a raw String: the signature is computed over the exact
+     * bytes the provider sent, so we must verify BEFORE any JSON (re)serialisation.
+     */
+    @PostMapping(value = "/payments/webhooks/{provider}", consumes = "application/json")
+    public WebhookResponse webhook(@PathVariable String provider, @RequestBody String rawBody, HttpServletRequest request) {
+        String signature = request.getHeader(service.provider(provider).signatureHeader());
+        return service.handleWebhook(provider, rawBody, signature);
+    }
+}
