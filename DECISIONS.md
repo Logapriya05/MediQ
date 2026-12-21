@@ -52,8 +52,9 @@
 
 ## ADR-009 Rebrand Prescripto → MediQ, green theme, React + TypeScript rewrite
 * **Context:** owner asked to rename the old MERN app, switch the theme from blue (#5F6FFF) to green and move to Java full stack.
-* **Decision:** new name MediQ (chosen by owner), primary colour emerald `#059669` (hover `#047857`), new SVG logo
-  (green rounded square, white Q with a cross). Kept the old layout and images; rewrote all pages in TypeScript
+* **Decision:** new name MediQ (chosen by owner). Logo supplied by the owner (heart + stethoscope + cross,
+  tagline "Care Today. Healthier Tomorrow."). Theme taken from it: primary deep teal `#0B5E55` (hover `#084840`),
+  accent leaf green `#22A33A`, teal-to-green gradients on the hero and banner. Kept the old layout and images; rewrote all pages in TypeScript
   against the new API; merged the separate admin app into the same React app with role-aware navigation.
 * **Consequences:** one frontend to maintain; old repos untouched.
 

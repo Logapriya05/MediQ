@@ -6,7 +6,7 @@
 MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; old repos left untouched.
 
 **Completed**
-* Branding: name MediQ (owner's choice), blue → green theme, new SVG logo + favicon, specialty icons recoloured.
+* Branding: name MediQ (owner's choice), owner's MediQ logo (background made transparent, favicon cut from the heart mark), theme from the logo: deep teal #0B5E55 + leaf green #22A33A, specialty icons recoloured.
 * Day 1: Spring Boot 3.5 / Java 21 / Maven, Flyway schema, health endpoint, JWT auth with PATIENT/DOCTOR/ADMIN,
   BCrypt, `/me`, doctor self-registration + admin approval, specialty/doctor discovery, Problem Details errors,
   synthetic demo seeder, `.env.example`, Docker Compose, CI workflow.

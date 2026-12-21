@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="176" height="48" viewBox="0 0 176 48" role="img" aria-label="MediQ">
-  <rect width="48" height="48" rx="12" fill="#059669"/>
-  <circle cx="23" cy="23" r="12.5" fill="none" stroke="#fff" stroke-width="4"/>
-  <path d="M30.5 30.5 L38 38" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
-  <path d="M23 17.5v11M17.5 23h11" stroke="#A7F3D0" stroke-width="3.6" stroke-linecap="round"/>
-  <text x="58" y="34" font-family="Outfit, 'Segoe UI', Arial, sans-serif" font-size="29" font-weight="700" fill="#0F172A" letter-spacing="-0.5">Medi<tspan fill="#059669">Q</tspan></text>
-</svg>

@@ -34,7 +34,7 @@ export default function Navbar() {
 
   return (
     <div className='flex items-center justify-between text-sm py-4 mb-5 border-b border-b-[#ADADAD]'>
-      <button onClick={() => navigate('/')} aria-label='MediQ home'><Logo className='w-40' /></button>
+      <button onClick={() => navigate('/')} aria-label='MediQ home'><Logo className='h-12 sm:h-14 w-auto' /></button>
       <ul className='md:flex items-start gap-5 font-medium hidden'>
         {links.map(l => (
           <NavLink key={l.to} to={l.to} end={l.to === '/' || l.to === '/admin'}>
@@ -70,7 +70,7 @@ export default function Navbar() {
 
         <div className={`md:hidden ${showMenu ? 'fixed w-full' : 'h-0 w-0'} right-0 top-0 bottom-0 z-20 overflow-hidden bg-white transition-all`}>
           <div className='flex items-center justify-between px-5 py-6'>
-            <Logo className='w-36' />
+            <Logo className='h-11 w-auto' />
             <img onClick={() => setShowMenu(false)} src={assets.cross_icon} className='w-7' alt='Close menu' />
           </div>
           <ul className='flex flex-col items-center gap-2 mt-5 px-5 text-lg font-medium'>

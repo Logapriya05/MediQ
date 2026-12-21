@@ -1,11 +1,11 @@
-<p align="center"><img src="frontend/public/logo.svg" alt="MediQ" height="56"></p>
+<p align="center"><img src="frontend/public/logo-full.png" alt="MediQ: Care Today. Healthier Tomorrow." height="96"></p>
 
 # MediQ — Doctor Appointment Booking (Java full stack)
 
 MediQ lets patients find approved doctors, see live availability, hold a slot, pay, and get a confirmed
 appointment. Doctors manage their weekly hours and leave; admins approve doctors and review an audit log.
 
-It is the Java rewrite of my earlier MERN project *Prescripto* (renamed, re-themed from blue to green, new logo).
+It is the Java rewrite of my earlier MERN project *Prescripto* (renamed, new MediQ logo, re-themed from blue to the logo's deep teal and leaf green).
 The focus is backend correctness: **a slot can never be double-booked**, appointment and payment states are
 explicit state machines, and payments are confirmed **only** by signature-verified, deduplicated webhooks.
 

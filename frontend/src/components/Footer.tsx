@@ -1,11 +1,10 @@
-import Logo from './Logo'
 
 export default function Footer() {
   return (
     <div className='md:mx-10'>
       <div className='flex flex-col sm:grid grid-cols-[3fr_1fr_1fr] gap-14 my-10 mt-40 text-sm'>
         <div>
-          <Logo className='mb-5 w-40' />
+          <img src='/logo-full.png' alt='MediQ: Care Today. Healthier Tomorrow.' className='mb-5 w-64' />
           <p className='w-full md:w-2/3 text-gray-600 leading-6'>
             MediQ is an online doctor appointment platform that connects patients with approved doctors.
             Browse doctors by specialty, see real-time availability, book a slot that is guaranteed not to be
