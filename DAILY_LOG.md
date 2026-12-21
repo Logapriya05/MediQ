@@ -43,3 +43,11 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
   real sandbox**: that needs the owner's test keys.
 * Phase 2 started: rate limits on login, registration, booking and payments; integration tests run on Testcontainers.
 * 51 backend tests pass.
+
+## 2026-12-21 — Appointment emails and reminders
+
+* Email outbox (V4 migration), confirmation, reschedule and cancellation emails to patient and doctor, reminders to the
+  patient 24 h and 2 h before. Mailpit added to Docker Compose; SMTP settings in `.env`.
+* The patient reschedule flow already existed; added the integration tests it was missing.
+* 68 backend tests and the frontend build pass. Checked in the running app: book, pay, reschedule, reminder, cancel, with
+  every email arriving in Mailpit. **Not tested:** a real SMTP provider.

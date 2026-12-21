@@ -1,4 +1,4 @@
-# Lightweight by default: `docker compose up -d` starts ONLY PostgreSQL (~50 MB RAM),
+# Lightweight by default: `docker compose up -d` starts only PostgreSQL and the Mailpit mail catcher (~70 MB RAM),
 # so you can run the backend from your IDE and the frontend with `npm run dev`.
 # `docker compose --profile app up -d --build` also starts backend + frontend containers.
 services:
@@ -19,6 +19,13 @@ services:
       timeout: 3s
       retries: 20
 
+  # Catches every email the app sends and shows it at http://localhost:8025. Nothing leaves your machine.
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports: # this machine only: the inbox has no login
+      - "127.0.0.1:${MEDIQ_MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MEDIQ_MAILPIT_UI_PORT:-8025}:8025"
+
   backend:
     profiles: ["app"]
     build: ./backend
@@ -36,6 +43,15 @@ services:
       MEDIQ_RAZORPAY_KEY_ID: ${MEDIQ_RAZORPAY_KEY_ID:-}
       MEDIQ_RAZORPAY_KEY_SECRET: ${MEDIQ_RAZORPAY_KEY_SECRET:-}
       MEDIQ_RAZORPAY_WEBHOOK_SECRET: ${MEDIQ_RAZORPAY_WEBHOOK_SECRET:-}
+      MEDIQ_MAIL_ENABLED: ${MEDIQ_MAIL_ENABLED:-true}
+      MEDIQ_MAIL_HOST: ${MEDIQ_MAIL_HOST:-mailpit}
+      MEDIQ_MAIL_PORT: ${MEDIQ_MAIL_PORT:-1025}
+      MEDIQ_MAIL_USERNAME: ${MEDIQ_MAIL_USERNAME:-}
+      MEDIQ_MAIL_PASSWORD: ${MEDIQ_MAIL_PASSWORD:-}
+      MEDIQ_MAIL_STARTTLS: ${MEDIQ_MAIL_STARTTLS:-false}
+      MEDIQ_MAIL_FROM: ${MEDIQ_MAIL_FROM:-MediQ <no-reply@mediq.demo>}
+      MEDIQ_REMINDER_HOURS: ${MEDIQ_REMINDER_HOURS:-24,2}
+      MEDIQ_APP_URL: ${MEDIQ_APP_URL:-http://localhost:${MEDIQ_WEB_PORT:-8081}}
       MEDIQ_SEED_DEMO_DATA: ${MEDIQ_SEED_DEMO_DATA:-true}
       MEDIQ_DEMO_PASSWORD: ${MEDIQ_DEMO_PASSWORD:-Demo@12345}
       MEDIQ_CORS_ORIGINS: http://localhost:${MEDIQ_WEB_PORT:-8081}

@@ -20,6 +20,23 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  mail:
+    # Defaults reach the Mailpit container from docker-compose.yml, which catches every email locally.
+    host: ${MEDIQ_MAIL_HOST:localhost}
+    port: ${MEDIQ_MAIL_PORT:${MEDIQ_MAILPIT_SMTP_PORT:1025}}
+    username: ${MEDIQ_MAIL_USERNAME:}
+    password: ${MEDIQ_MAIL_PASSWORD:}
+    properties:
+      mail.smtp:
+        starttls.enable: ${MEDIQ_MAIL_STARTTLS:false}
+        starttls.required: ${MEDIQ_MAIL_STARTTLS:false} # never fall back to sending the password unencrypted
+        connectiontimeout: 5000
+        timeout: 10000
+        writetimeout: 10000
+  task:
+    scheduling:
+      pool:
+        size: 3 # expiry, refunds and email each get a thread, so a slow mail server cannot delay the others
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -28,6 +45,9 @@ server:
   port: ${PORT:${MEDIQ_SERVER_PORT:8080}}
 
 management:
+  health:
+    mail:
+      enabled: false # a mail outage must not mark the whole app as down
   endpoints:
     web:
       exposure:
@@ -65,6 +85,12 @@ mediq:
       simulator-enabled: ${MEDIQ_FAKE_SIMULATOR_ENABLED:true}
   rate-limit:
     enabled: ${MEDIQ_RATE_LIMIT_ENABLED:true}
+  mail:
+    enabled: ${MEDIQ_MAIL_ENABLED:true}
+    from: ${MEDIQ_MAIL_FROM:MediQ <no-reply@mediq.demo>}
+    app-url: ${MEDIQ_APP_URL:http://localhost:${MEDIQ_DEV_PORT:5173}} # base of the links inside emails
+    reminder-hours: ${MEDIQ_REMINDER_HOURS:24,2}
+    sweep-ms: 10000
   seed:
     enabled: ${MEDIQ_SEED_DEMO_DATA:false}
     demo-password: ${MEDIQ_DEMO_PASSWORD:Demo@12345}
