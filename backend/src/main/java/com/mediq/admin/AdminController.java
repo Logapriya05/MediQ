@@ -14,7 +14,9 @@ import com.mediq.doctor.ApprovalStatus;
 import com.mediq.doctor.DoctorDtos.DoctorAdminView;
 import com.mediq.doctor.DoctorProfileRepository;
 import com.mediq.doctor.DoctorService;
+import com.mediq.payment.RefundService;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -31,16 +33,19 @@ public class AdminController {
     private final UserRepository users;
     private final DoctorProfileRepository doctors;
     private final AppointmentRepository appointments;
+    private final RefundService refundService;
 
     public AdminController(DoctorService doctorService, AppointmentService appointmentService,
                            AuditEventRepository auditEvents, UserRepository users,
-                           DoctorProfileRepository doctors, AppointmentRepository appointments) {
+                           DoctorProfileRepository doctors, AppointmentRepository appointments,
+                           RefundService refundService) {
         this.doctorService = doctorService;
         this.appointmentService = appointmentService;
         this.auditEvents = auditEvents;
         this.users = users;
         this.doctors = doctors;
         this.appointments = appointments;
+        this.refundService = refundService;
     }
 
     @GetMapping("/doctors")
@@ -64,6 +69,12 @@ public class AdminController {
     public PageResponse<AppointmentDto> appointments(@RequestParam(defaultValue = "0") int page,
                                                      @RequestParam(defaultValue = "50") int size, Authentication auth) {
         return appointmentService.listAll(CurrentUser.from(auth), page, size);
+    }
+
+    @PostMapping("/appointments/{appointmentId}/retry-refund")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void retryRefund(@PathVariable Long appointmentId, Authentication auth) {
+        refundService.retry(CurrentUser.from(auth).id(), appointmentId);
     }
 
     public record AuditEventDto(Long id, Long actorId, String action, String entityType, Long entityId,

@@ -32,12 +32,23 @@ public class PaymentController {
     }
 
     /**
+     * Called by the browser when the provider's checkout closes. It carries no payment data on purpose:
+     * the server asks the provider itself what happened. Covers a delayed or unreachable webhook.
+     */
+    @PostMapping("/appointments/{appointmentId}/payment/sync")
+    @PreAuthorize("hasRole('PATIENT')")
+    public PaymentDto sync(@PathVariable Long appointmentId, Authentication auth) {
+        return service.syncWithProvider(CurrentUser.from(auth), appointmentId);
+    }
+
+    /**
      * Provider webhook. Body is read as a raw String: the signature is computed over the exact
      * bytes the provider sent, so we must verify BEFORE any JSON (re)serialisation.
      */
     @PostMapping(value = "/payments/webhooks/{provider}", consumes = "application/json")
     public WebhookResponse webhook(@PathVariable String provider, @RequestBody String rawBody, HttpServletRequest request) {
-        String signature = request.getHeader(service.provider(provider).signatureHeader());
-        return service.handleWebhook(provider, rawBody, signature);
+        PaymentProvider p = service.provider(provider);
+        String eventId = p.eventIdHeader() == null ? null : request.getHeader(p.eventIdHeader());
+        return service.handleWebhook(provider, rawBody, request.getHeader(p.signatureHeader()), eventId);
     }
 }

@@ -114,7 +114,7 @@ public class AppointmentService {
 
     /**
      * Patient (owner), treating doctor, or admin may cancel. Patients must respect the cut-off.
-     * If money was captured, the payment moves to REFUND_PENDING (refund execution is a Phase 2 item).
+     * If money was captured, the payment moves to REFUND_PENDING and RefundService executes it.
      */
     @Transactional
     public AppointmentDto cancel(CurrentUser caller, Long id, String reason) {
@@ -130,7 +130,7 @@ public class AppointmentService {
         String refundOutcome = "NO_PAYMENT";
         for (Payment p : payments.findByAppointmentIdForUpdate(a.getId())) {
             if (p.getStatus() == PaymentStatus.CAPTURED) {
-                p.transitionTo(PaymentStatus.REFUND_PENDING, now);
+                p.requestRefund(now); // RefundService sends it to the provider after this commits
                 refundOutcome = "REFUND_PENDING";
             } else if (p.getStatus().isOpen()) {
                 p.transitionTo(PaymentStatus.FAILED, now); // close the open order so a late success triggers a refund

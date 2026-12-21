@@ -2,11 +2,10 @@
 
 Implemented and tested is listed in the README. These are **not** done yet:
 
-* **Real payment provider.** Only the local `FakePaymentProvider` exists. A Razorpay test-mode adapter would
-  implement the same `PaymentProvider` interface; it needs sandbox keys.
-* **Refund execution.** Cancelling a paid appointment (or a late capture) sets `REFUND_PENDING`; nothing calls a
-  provider refund API or moves it to `REFUNDED` yet.
-* **Provider reconciliation.** No job queries the provider for orders stuck in `PENDING` (ambiguous outcomes).
+* **Live payments.** Razorpay works in Test Mode only; live keys are refused at startup.
+* **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown.
+* **Provider reconciliation.** An order is checked with Razorpay when checkout closes. If the browser is closed first
+  AND the webhook never arrives, nothing re-checks that order on a schedule.
 * **Rate limiting** on login, registration, booking and payment initiation is not implemented.
 * **Testcontainers.** Integration tests use a local PostgreSQL database (`mediq_test`) instead of
   Testcontainers, because this was built in an environment without Docker. CI uses a PostgreSQL service container.

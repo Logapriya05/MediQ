@@ -8,5 +8,12 @@ spring:
 mediq:
   seed:
     enabled: false
+  payments:
+    provider: fake # whatever the developer's .env says
+    refund-sweep-ms: 3600000 # tests run the worker themselves
+    razorpay:
+      key-id: ""
+      key-secret: ""
+      webhook-secret: ""
   booking:
     expiry-sweep-ms: 3600000

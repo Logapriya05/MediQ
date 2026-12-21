@@ -105,7 +105,7 @@ class PaymentWebhookIT extends IntegrationTestBase {
         CountDownLatch go = new CountDownLatch(1);
         List<Future<WebhookOutcome>> results = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            results.add(pool.submit(() -> { go.await(); return payments.handleWebhook("fake", body, sig).outcome(); }));
+            results.add(pool.submit(() -> { go.await(); return payments.handleWebhook("fake", body, sig, null).outcome(); }));
         }
         go.countDown();
         int processed = 0, duplicate = 0;

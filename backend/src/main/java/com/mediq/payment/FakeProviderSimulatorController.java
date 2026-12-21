@@ -53,6 +53,6 @@ public class FakeProviderSimulatorController {
         event.put("type", req.success() ? "payment.captured" : "payment.failed");
         event.put("data", data);
         String body = mapper.writeValueAsString(event);
-        return paymentService.handleWebhook(fake.name(), body, fake.sign(body));
+        return paymentService.handleWebhook(fake.name(), body, fake.sign(body), null);
     }
 }

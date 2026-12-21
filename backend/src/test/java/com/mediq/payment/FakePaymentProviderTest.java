@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FakePaymentProviderTest {
     private final FakePaymentProvider provider = new FakePaymentProvider(
             new MediqProperties(null, null, null,
-                    new MediqProperties.Payments(new MediqProperties.Payments.Fake("test-secret", true)), null),
+                    new MediqProperties.Payments("fake", 1000, new MediqProperties.Payments.Fake("test-secret", true), null), null),
             new ObjectMapper());
 
     private static final String BODY = """
@@ -27,10 +27,10 @@ class FakePaymentProviderTest {
 
     @Test
     void parsesEvent() {
-        var e = provider.parse(BODY).orElseThrow();
+        var e = provider.parse(BODY, null).orElseThrow();
         assertThat(e.kind()).isEqualTo(PaymentProvider.EventKind.CAPTURED);
         assertThat(e.amountMinor()).isEqualTo(50000);
-        assertThat(provider.parse("{not json")).isEmpty();
-        assertThat(provider.parse("{\"id\":\"x\"}")).isEmpty();
+        assertThat(provider.parse("{not json", null)).isEmpty();
+        assertThat(provider.parse("{\"id\":\"x\"}", null)).isEmpty();
     }
 }

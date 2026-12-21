@@ -107,7 +107,7 @@ curl -s http://localhost:8080/api/v1/appointments/4/payment -H "Authorization: B
 
 curl -s -X POST http://localhost:8080/api/v1/appointments/4/cancel -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"reason":"Feeling better"}'
-# status CANCELLED, paymentStatus REFUND_PENDING
+# status CANCELLED, paymentStatus REFUND_PENDING (REFUNDED a few seconds later)
 ```
 
 ## Access control examples
