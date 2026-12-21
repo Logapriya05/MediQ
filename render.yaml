@@ -1,0 +1,63 @@
+# Free live demo on Render: static frontend + Docker backend. The database is on Neon, because
+# Render's free PostgreSQL is deleted after 30 days. Step-by-step guide: docs/deploy.md
+services:
+  - type: web
+    name: mediq-api
+    runtime: docker
+    plan: free
+    region: singapore # create the Neon project in Singapore too
+    rootDir: backend # only backend changes redeploy it
+    healthCheckPath: /actuator/health/readiness
+    autoDeployTrigger: checksPass
+    envVars:
+      # Render asks for these two when the Blueprint is created. They never go in Git.
+      - key: MEDIQ_DB_URL # Neon's "Java" connection string, with connection pooling off
+        sync: false
+      - key: MEDIQ_DEMO_PASSWORD # shared by all demo accounts, including the admin
+        sync: false
+      - key: MEDIQ_JWT_SECRET
+        generateValue: true
+      - key: MEDIQ_FAKE_WEBHOOK_SECRET
+        generateValue: true
+      - key: MEDIQ_SEED_DEMO_DATA
+        value: "true"
+      # Demo checkout only: no real money and no provider keys.
+      - key: MEDIQ_PAYMENT_PROVIDER
+        value: fake
+      - key: MEDIQ_FAKE_SIMULATOR_ENABLED
+        value: "true"
+      # The * covers the suffix Render adds when the name mediq-web is already taken.
+      - key: MEDIQ_CORS_ORIGINS
+        value: https://mediq-web*.onrender.com
+      # Rate limits need the visitor's real IP. Cloudflare, in front of Render, sets this header itself,
+      # so unlike X-Forwarded-For a visitor cannot fake it.
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: native
+      - key: SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER
+        value: CF-Connecting-IP
+      # Fits the free plan: 512 MB RAM, 0.1 CPU.
+      - key: MEDIQ_DB_POOL_SIZE
+        value: "5"
+      - key: JAVA_TOOL_OPTIONS
+        value: -Xmx200m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+
+  - type: web
+    name: mediq-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: mediq-api
+          envVarKey: RENDER_EXTERNAL_URL
+    routes:
+      # Single-page app: unknown paths serve index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html

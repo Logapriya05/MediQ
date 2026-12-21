@@ -109,7 +109,7 @@ export default function MyAppointments() {
 }
 
 /**
- * Stand-in for the provider's hosted checkout (local development only).
+ * Stand-in for the provider's hosted checkout (local development and the live demo).
  * The buttons ask the backend's dev simulator to send a SIGNED webhook; the UI then polls the
  * appointment. The browser itself never marks anything as paid.
  */
@@ -138,7 +138,7 @@ function FakeCheckout({ appt, payment, onDone }: { appt: Appointment; payment: P
         <p className='text-2xl font-semibold text-zinc-800'>{fmtMoney(payment.amount, payment.currency)}</p>
         <p>{appt.doctorName}, {fmtDateTime(appt.startAt, appt.doctorTimezone)}</p>
         <p className='text-xs bg-primary-light border border-primary-border rounded p-2'>
-          Development mode: no real money moves. Your appointment is confirmed only when the backend receives a
+          Demo mode: no real money moves. Your appointment is confirmed only when the backend receives a
           signature-verified webhook from the provider.
         </p>
       </div>

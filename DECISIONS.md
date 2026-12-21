@@ -76,3 +76,11 @@
 * **Alternatives:** refund inside the cancel request (provider outage blocks cancellation; a rollback after a successful
   refund loses track of money); a message broker (not worth it for one job at this scale).
 * **Consequences:** refunds take a few seconds to show; the UI refreshes while one is pending.
+
+## ADR-013 Free demo on Render and Neon
+* **Decision:** `render.yaml` runs the backend image and a static frontend; PostgreSQL is on Neon. The browser calls the
+  backend directly (CORS), and the image carries a class-data archive (CDS) to shorten starts on 0.1 CPU.
+* **Alternatives:** Render's free PostgreSQL (expires after 30 days); serving the frontend from Spring Boot (one URL, but
+  the whole site would be down while the backend wakes).
+* **Consequences:** the first request after 15 idle minutes waits for a start; the frontend explains the wait and retries
+  reads, never writes. Client IPs for rate limits come from `CF-Connecting-IP`, because a visitor can fake `X-Forwarded-For`.

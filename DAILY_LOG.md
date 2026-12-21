@@ -43,3 +43,5 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
   real sandbox**: that needs the owner's test keys.
 * Phase 2 started: rate limits on login, registration, booking and payments; integration tests run on Testcontainers.
 * 51 backend tests pass.
+* Free demo deployment prepared (`render.yaml`, docs/deploy.md). Tested in a container with the free plan's limits
+  (512 MB, 0.1 CPU): starts in about 70 s, uses about 225 MB, booking and test payment work. **Not yet deployed.**
