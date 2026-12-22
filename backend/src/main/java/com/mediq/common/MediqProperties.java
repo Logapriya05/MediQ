@@ -5,7 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.List;
 
 @ConfigurationProperties(prefix = "mediq")
-public record MediqProperties(Jwt jwt, Cors cors, Booking booking, Payments payments, RateLimit rateLimit, Seed seed) {
+public record MediqProperties(Jwt jwt, Cors cors, Booking booking, Payments payments, RateLimit rateLimit, Mail mail,
+                              Seed seed) {
     public record RateLimit(boolean enabled) {}
     public record Jwt(String secret, long ttlMinutes) {}
     public record Cors(List<String> allowedOrigins) {}
@@ -15,5 +16,7 @@ public record MediqProperties(Jwt jwt, Cors cors, Booking booking, Payments paym
         public record Fake(String webhookSecret, boolean simulatorEnabled) {}
         public record Razorpay(String baseUrl, String keyId, String keySecret, String webhookSecret) {}
     }
+    /** reminderHours: how many hours before the start each reminder goes out. */
+    public record Mail(boolean enabled, String from, String appUrl, List<Integer> reminderHours, long sweepMs) {}
     public record Seed(boolean enabled, String demoPassword) {}
 }

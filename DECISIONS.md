@@ -76,3 +76,13 @@
 * **Alternatives:** refund inside the cancel request (provider outage blocks cancellation; a rollback after a successful
   refund loses track of money); a message broker (not worth it for one job at this scale).
 * **Consequences:** refunds take a few seconds to show; the UI refreshes while one is pending.
+
+## ADR-013 Transactional outbox for emails; reminders are scheduled rows
+* **Context:** emails must not be lost after a commit, sent for a rolled-back change, or able to block a booking.
+* **Decision:** `EmailOutbox` inserts into `email_messages` inside the appointment's transaction; `EmailSender` delivers
+  later, outside any transaction, with retries. Reminders are rows with a future `send_after`.
+* **Alternatives:** send after commit (lost if the app stops or SMTP is down); a job that scans appointments for due
+  reminders (needs extra bookkeeping to know what was sent and when a booking was confirmed); a message broker or Quartz
+  (more infrastructure for one job).
+* **Consequences:** delivery is at least once, so a crash at the wrong moment can repeat an email. Emails are rendered
+  when sent, so the table stores no address or text.

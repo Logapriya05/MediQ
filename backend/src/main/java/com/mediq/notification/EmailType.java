@@ -1,0 +1,5 @@
+package com.mediq.notification;
+
+public enum EmailType {
+    APPOINTMENT_CONFIRMED, APPOINTMENT_RESCHEDULED, APPOINTMENT_CANCELLED, APPOINTMENT_REMINDER
+}

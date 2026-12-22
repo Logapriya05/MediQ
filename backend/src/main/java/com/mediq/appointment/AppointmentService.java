@@ -9,6 +9,7 @@ import com.mediq.common.MediqProperties;
 import com.mediq.common.PageResponse;
 import com.mediq.doctor.DoctorProfile;
 import com.mediq.doctor.DoctorProfileRepository;
+import com.mediq.notification.EmailOutbox;
 import com.mediq.notification.NotificationRequested;
 import com.mediq.payment.Payment;
 import com.mediq.payment.PaymentRepository;
@@ -38,12 +39,13 @@ public class AppointmentService {
     private final ScheduleService scheduleService;
     private final AuditService audit;
     private final ApplicationEventPublisher events;
+    private final EmailOutbox emails;
     private final MediqProperties props;
     private final Clock clock;
 
     public AppointmentService(AppointmentRepository appointments, DoctorProfileRepository doctors, UserRepository users,
                               PaymentRepository payments, ScheduleService scheduleService, AuditService audit,
-                              ApplicationEventPublisher events, MediqProperties props, Clock clock) {
+                              ApplicationEventPublisher events, EmailOutbox emails, MediqProperties props, Clock clock) {
         this.appointments = appointments;
         this.doctors = doctors;
         this.users = users;
@@ -51,6 +53,7 @@ public class AppointmentService {
         this.scheduleService = scheduleService;
         this.audit = audit;
         this.events = events;
+        this.emails = emails;
         this.props = props;
         this.clock = clock;
     }
@@ -125,6 +128,7 @@ public class AppointmentService {
             throw ApiException.conflict("CANCELLATION_WINDOW_CLOSED",
                     "Appointments can be cancelled up to " + props.booking().cancellationCutoffHours() + " hours before start");
         }
+        boolean wasConfirmed = a.getStatus() == AppointmentStatus.CONFIRMED;
         a.cancel(caller.id(), blankToNull(reason), now);
 
         String refundOutcome = "NO_PAYMENT";
@@ -139,6 +143,7 @@ public class AppointmentService {
         audit.record(caller.id(), "APPOINTMENT_CANCELLED", "APPOINTMENT", a.getId(),
                 "by=" + caller.role() + ",policy=" + refundOutcome);
         notifyBoth(a, "APPOINTMENT_CANCELLED", "Appointment #" + a.getId() + " was cancelled");
+        emails.cancelled(a, wasConfirmed);
         return toDto(a, caller, latestPaymentStatus(a.getId()));
     }
 
@@ -176,6 +181,8 @@ public class AppointmentService {
         audit.record(caller.id(), "APPOINTMENT_RESCHEDULED", "APPOINTMENT", a.getId(),
                 "from=" + oldStart + ",to=" + slot.start());
         notifyBoth(a, "APPOINTMENT_RESCHEDULED", "Appointment #" + a.getId() + " was rescheduled");
+        // An unpaid hold gets its first email when the payment confirms it.
+        if (a.getStatus() == AppointmentStatus.CONFIRMED) emails.rescheduled(a);
         return toDto(a, caller, latestPaymentStatus(a.getId()));
     }
 
@@ -204,6 +211,7 @@ public class AppointmentService {
         a.transitionTo(AppointmentStatus.CONFIRMED, now);
         audit.record(null, "APPOINTMENT_CONFIRMED", "APPOINTMENT", a.getId(), "trigger=payment_webhook");
         notifyBoth(a, "APPOINTMENT_CONFIRMED", "Appointment #" + a.getId() + " is confirmed");
+        emails.confirmed(a);
     }
 
     /** Frees slots whose payment hold ran out. Runs periodically; each row is locked and re-checked. */

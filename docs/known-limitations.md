@@ -13,7 +13,9 @@ Implemented and tested is listed in the README. These are **not** done yet:
   in `localStorage`.
 * **Profile photos.** Doctor photos are static demo images; there is no upload feature (the old Prescripto app
   used Cloudinary).
-* **Notifications** are in-app records only; no email/SMS.
+* **Email** was tested against Mailpit only, not a real SMTP provider. Addresses are not verified at registration and
+  there is no opt-out, so add both before sending to real users. An email can arrive twice if the app stops between
+  the mail server accepting it and the result being stored. No SMS.
 * **Rescheduling** is limited to 2 times and to patients; doctor-initiated reschedule is not implemented.
 * **Admin** can approve/reject doctors and view/cancel appointments; editing specialties, disabling users and
   appointment-policy settings are not implemented.
