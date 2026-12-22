@@ -3,6 +3,8 @@
 Implemented and tested is listed in the README. These are **not** done yet:
 
 * **Live payments.** Stripe and Razorpay work in test mode only; live keys are refused at startup.
+* **Real Stripe payments.** The Stripe adapter, refunds and reconciliation are tested against a stub of Stripe's API. The live demo uses
+  Stripe's test mode, but a complete card payment there has not been confirmed yet.
 * **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown;
   refunds made in the Stripe dashboard are not noticed.
 * **Real Razorpay sandbox.** The adapter, webhooks, refunds and reconciliation are tested against a stub of Razorpay's API.
@@ -21,6 +23,8 @@ Implemented and tested is listed in the README. These are **not** done yet:
 * **Email** was tested against Mailpit only, not a real SMTP provider. Addresses are not verified at registration and
   there is no opt-out, so add both before sending to real users. An email can arrive twice if the app stops between
   the mail server accepting it and the result being stored. No SMS.
+* **Leave added during a booking.** A booking made at the same moment as new leave can end up inside it. As with any leave added
+  later, the appointment stays until someone cancels it.
 * **Rescheduling** is for patients only; doctor-initiated reschedule is not implemented.
 * **Admin accounts** cannot be created or disabled in the app, only in the database. Disabling a user leaves their booked
   appointments in place; an admin cancels them separately.

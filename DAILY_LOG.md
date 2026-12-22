@@ -74,5 +74,22 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 * 116 backend and 37 frontend tests pass. Checked in the running app with a browser. **Not tested:** the real Razorpay sandbox,
   and reconciliation against the real Stripe API (only against a stub).
 
+## 2026-12-22 — Live demo and Stripe test checkout
+
+* The demo is online: https://mediq-web-uttb.onrender.com (Render and Neon). Merges to `main` redeploy it after CI passes.
+* Stripe's test checkout page replaces the fake payment on the live site.
+
+## 2026-12-22 — Documentation for handoff
+
+* Added docs/double-booking.md, docs/code-walkthrough.md, state diagrams, a migration table and ADR-022 (the per-doctor lock).
+* README and the other docs now match the live site and Stripe.
+* Measured the booking safeguards in a scratch copy, 40 rounds of 12 simultaneous bookings: 0 double bookings with the real code, 40 of 40
+  rounds double-booked with both the lock and the constraint removed.
+* Ran the documented start commands (`docker compose up -d`, `./mvnw spring-boot:run`) and a smoke test with curl and fake payments:
+  book → same slot again `409` → order → forged webhook `401` → signed webhook confirms → same webhook `DUPLICATE` → other patient `404` →
+  patient on admin API `403` → reschedule → cancel → refunded. **Passed.**
+* No application code changed. Last CI run on `main` (8461c0a): 116 backend and 37 frontend tests passed.
+* The live backend answers and accepts requests from the live site's address.
+
 **Next task**
-* Put the live demo online (docs/deploy.md); needs the owner's Neon and Render sign-ins.
+* Pay once with a Stripe test card on the live site and check that the appointment is confirmed. **Not verified yet.**

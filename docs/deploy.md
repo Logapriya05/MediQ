@@ -33,6 +33,8 @@ The string contains the database password. Paste it only into Render.
 
 ## 3. Check it
 
+The current deployment is <https://mediq-web-uttb.onrender.com>, with the backend at <https://mediq-api-0e5s.onrender.com/actuator/health>.
+
 1. Open the `mediq-web` service in Render and click its URL (`https://mediq-web….onrender.com`).
 2. Log in as `asha@mediq.demo` with your demo password, book a slot, then **Pay online**. On Stripe's page
    use the test card `4000 0035 6000 0008` (India) or `4242 4242 4242 4242`, any future expiry date and any CVC

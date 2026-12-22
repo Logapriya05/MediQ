@@ -12,6 +12,13 @@ explicit state machines, and payments are confirmed **only** by what the provide
 
 ![Home](docs/screenshots/home.png)
 
+## Live demo
+
+**<https://mediq-web-uttb.onrender.com>** (free hosting: after a quiet spell the backend needs about a minute to wake up)
+
+Register as a patient with made-up details, pick a doctor and book a slot. **Pay online** opens Stripe's checkout page in test mode:
+use the test card `4000 0035 6000 0008`, any future date and any CVC. No real money moves. Please do not enter real health information.
+
 ## Stack
 
 | Layer | Choice |
@@ -31,7 +38,7 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
   `EXCLUDE USING gist (doctor_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE (status IN ('PENDING_PAYMENT','CONFIRMED'))`.
   It also blocks *overlapping* ranges of different lengths, not just identical start times. The service still
   re-validates the slot for a friendly error, and maps a constraint violation to `409 SLOT_UNAVAILABLE`.
-  A test fires 12 simultaneous bookings for one slot: exactly 1 succeeds.
+  A test fires 12 simultaneous bookings for one slot: exactly 1 succeeds. [How it works, with measurements](docs/double-booking.md).
 * **Payments:** the server computes the amount; the provider order is created outside any DB transaction;
   the webhook is verified (HMAC-SHA256, constant-time compare) over the raw body, deduplicated with
   `INSERT ... ON CONFLICT DO NOTHING`, amount/currency/order are checked, and only then do states change.
@@ -81,7 +88,7 @@ Everything in containers instead: `docker compose --profile app up -d --build` t
 
 ### Demo accounts (synthetic, only when `MEDIQ_SEED_DEMO_DATA=true`)
 
-Password for all: `Demo@12345` (from `MEDIQ_DEMO_PASSWORD`).
+Password for all on your machine: `Demo@12345` (from `MEDIQ_DEMO_PASSWORD`). The live demo uses a different one.
 
 | Role | Email |
 |---|---|
@@ -132,9 +139,9 @@ result, and the refund worker polls. To also receive **webhooks**, Razorpay need
 `https://<public-host>/api/v1/payments/webhooks/razorpay` with the same secret and the events `payment.authorized`,
 `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`.
 
-## Deploy a live demo
+## Deployment
 
-Free hosting on Render and Neon, set up by [render.yaml](render.yaml). Steps: [docs/deploy.md](docs/deploy.md).
+The [live demo](#live-demo) runs on free hosting from Render and Neon, set up by [render.yaml](render.yaml). Steps: [docs/deploy.md](docs/deploy.md).
 
 ## Tests
 
@@ -227,4 +234,14 @@ Honest list in [docs/known-limitations.md](docs/known-limitations.md). Highlight
 test mode only (Stripe or Razorpay), refunds are always for the full amount, and rate limits are counted
 in memory, so they hold for a single backend instance.
 
-Project docs: [DAILY_LOG.md](DAILY_LOG.md) · [DECISIONS.md](DECISIONS.md) · [docs/architecture.md](docs/architecture.md)
+## Project docs
+
+| Document | Content |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Components, main flows, state diagrams, tables |
+| [docs/double-booking.md](docs/double-booking.md) | How a slot can never be booked twice, with measurements |
+| [docs/code-walkthrough.md](docs/code-walkthrough.md) | What each module does and why |
+| [docs/api-examples.md](docs/api-examples.md) | Requests and responses |
+| [docs/deploy.md](docs/deploy.md) | Hosting the demo |
+| [DECISIONS.md](DECISIONS.md) | Architecture decisions and alternatives |
+| [DAILY_LOG.md](DAILY_LOG.md) | What was done when, and what was tested |

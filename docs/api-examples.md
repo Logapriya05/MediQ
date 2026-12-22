@@ -78,7 +78,15 @@ curl -s -X POST http://localhost:8080/api/v1/appointments/4/payment-order \
 { "id": 4, "appointmentId": 4, "provider": "fake", "providerOrderId": "order_fake_21463ba562de4f84aa3c",
   "amount": 600.0, "currency": "INR", "status": "PENDING" }
 ```
-Repeating the call with the same `Idempotency-Key` returns the same order.
+Repeating the call with the same `Idempotency-Key` returns the same order. With Stripe, the answer also has a `checkoutUrl`:
+the browser goes there to pay.
+
+After the patient comes back, the browser asks the backend to check. It sends no payment data; the backend asks the provider:
+
+```bash
+curl -s -X POST http://localhost:8080/api/v1/appointments/4/payment/sync -H "Authorization: Bearer $TOKEN"
+```
+The answer is the payment as above. Its `status` stays `PENDING` until the provider reports the payment as captured.
 
 ## Provider webhook (what the payment provider sends)
 
@@ -98,6 +106,15 @@ curl -s -X POST http://localhost:8080/api/v1/payments/webhooks/fake \
 
 Duplicates and rejections answer 200 so the provider stops retrying; the outcome is stored in
 `payment_webhook_events`.
+
+## Reschedule
+
+```bash
+curl -s -X POST http://localhost:8080/api/v1/appointments/4/reschedule -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"newStartAt":"2026-12-25T05:00:00Z"}'
+```
+`200` with the appointment: new `startAt` and `endAt`, same `status`, `rescheduleCount` 1. When the rules do not allow it, the answer is `409`:
+`SLOT_UNAVAILABLE`, `RESCHEDULE_WINDOW_CLOSED` (by default less than 2 hours before the start) or `RESCHEDULE_LIMIT_REACHED` (by default after 2 moves).
 
 ## Check status, then cancel
 
