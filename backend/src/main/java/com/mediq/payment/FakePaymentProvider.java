@@ -30,7 +30,7 @@ public class FakePaymentProvider implements PaymentProvider {
     @Override public String signatureHeader() { return "X-MediQ-Signature"; }
 
     @Override
-    public String createOrder(String internalReference, long amountMinor, String currency) {
+    public String createOrder(String internalReference, long amountMinor, String currency, String returnUrl) {
         return "order_fake_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
     }
 

@@ -2,9 +2,10 @@
 
 Implemented and tested is listed in the README. These are **not** done yet:
 
-* **Live payments.** Razorpay works in Test Mode only; live keys are refused at startup.
-* **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown.
-* **Provider reconciliation.** An order is checked with Razorpay when checkout closes. If the browser is closed first
+* **Live payments.** Stripe and Razorpay work in test mode only; live keys are refused at startup.
+* **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown;
+  refunds made in the Stripe dashboard are not noticed.
+* **Provider reconciliation.** An order is checked with the provider when checkout closes. If the browser is closed first
   AND the webhook never arrives, nothing re-checks that order on a schedule.
 * **Rate limits** are counted in memory: each backend instance keeps its own count and a restart clears it. Running
   several instances needs a shared store such as Redis. Because wrong passwords are counted per account, someone can

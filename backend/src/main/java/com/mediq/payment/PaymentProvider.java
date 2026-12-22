@@ -19,8 +19,14 @@ public interface PaymentProvider {
     /** Public key the browser needs to open the provider's checkout, or null. Never a secret. */
     default String checkoutKey() { return null; }
 
-    /** Creates an order at the provider. */
-    String createOrder(String internalReference, long amountMinor, String currency);
+    /**
+     * Creates an order at the provider.
+     * @param returnUrl page of our site to come back to, with a query string; used by providers with their own page
+     */
+    String createOrder(String internalReference, long amountMinor, String currency, String returnUrl);
+
+    /** The provider's own payment page for an unpaid order, or null when checkout opens inside our site. */
+    default String checkoutUrl(String orderId) { return null; }
 
     /** Asks the provider which payments were made for an order (server to server, so it can be trusted). */
     default List<ProviderEvent> fetchPayments(String orderId) { return List.of(); }

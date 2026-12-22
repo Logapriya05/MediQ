@@ -14,6 +14,9 @@ mediq:
       key-id: ""
       key-secret: ""
       webhook-secret: ""
+    stripe:
+      secret-key: ""
+      webhook-secret: ""
   mail:
     enabled: true
     reminder-hours: 24,2

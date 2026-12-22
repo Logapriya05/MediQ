@@ -102,9 +102,21 @@ test accounts then: the seeded `*@mediq.demo` addresses do not exist and would b
 
 ![Reminder email in Mailpit](docs/screenshots/reminder_email.png)
 
+### Stripe test mode
+
+The default provider is an offline fake. To use Stripe's hosted checkout page instead (no real money moves):
+
+1. Copy the **test** secret key from the [Stripe Dashboard](https://dashboard.stripe.com/test/apikeys).
+2. In `.env` set `MEDIQ_PAYMENT_PROVIDER=stripe` and `MEDIQ_STRIPE_SECRET_KEY`. Restart the backend. Live keys are refused at startup.
+3. Pay with a [test card](https://docs.stripe.com/testing), such as `4000 0035 6000 0008` (India), any future date and any CVC.
+
+The backend asks Stripe for the result when the patient returns to the site. Webhooks are optional: send
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and
+`checkout.session.expired` to `https://<public-host>/api/v1/payments/webhooks/stripe` and set `MEDIQ_STRIPE_WEBHOOK_SECRET`.
+
 ### Razorpay Test Mode
 
-The default provider is an offline fake. To use Razorpay's sandbox instead (no real money moves):
+To use Razorpay's sandbox (no real money moves; Razorpay asks for a PAN at sign-up):
 
 1. Razorpay Dashboard, **Test Mode** > Account & Settings > API Keys: generate a key.
 2. In `.env` set `MEDIQ_PAYMENT_PROVIDER=razorpay`, `MEDIQ_RAZORPAY_KEY_ID`, `MEDIQ_RAZORPAY_KEY_SECRET` and a random
@@ -184,7 +196,7 @@ Full examples: [docs/api-examples.md](docs/api-examples.md).
 
 See [.env.example](.env.example). Key ones: `MEDIQ_DB_URL`, `MEDIQ_DB_USER`, `MEDIQ_DB_PASSWORD`,
 `MEDIQ_JWT_SECRET` (32+ chars), `MEDIQ_FAKE_WEBHOOK_SECRET`, `MEDIQ_FAKE_SIMULATOR_ENABLED` (`true` only for
-local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`,
+local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_STRIPE_*`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`,
 `MEDIQ_MAIL_*`, `MEDIQ_REMINDER_HOURS`, `MEDIQ_APP_URL` (links in emails).
 
 ## Screenshots
@@ -200,7 +212,7 @@ local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_
 ## Limitations
 
 Honest list in [docs/known-limitations.md](docs/known-limitations.md). Highlights: payments are
-Razorpay Test Mode only, refunds are always for the full amount, and rate limits are counted
+test mode only (Stripe or Razorpay), refunds are always for the full amount, and rate limits are counted
 in memory, so they hold for a single backend instance.
 
 Project docs: [DAILY_LOG.md](DAILY_LOG.md) · [DECISIONS.md](DECISIONS.md) · [docs/architecture.md](docs/architecture.md)

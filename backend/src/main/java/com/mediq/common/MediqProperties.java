@@ -12,8 +12,9 @@ public record MediqProperties(Jwt jwt, Cors cors, Booking booking, Payments paym
     public record Cors(List<String> allowedOrigins) {}
     public record Booking(int paymentHoldMinutes, int cancellationCutoffHours, int maxReschedules,
                           int availabilityMaxDays, long expirySweepMs) {}
-    public record Payments(String provider, long refundSweepMs, Fake fake, Razorpay razorpay) {
+    public record Payments(String provider, long refundSweepMs, Fake fake, Razorpay razorpay, Stripe stripe) {
         public record Fake(String webhookSecret, boolean simulatorEnabled) {}
+        public record Stripe(String baseUrl, String secretKey, String webhookSecret) {}
         public record Razorpay(String baseUrl, String keyId, String keySecret, String webhookSecret) {}
     }
     /** reminderHours: how many hours before the start each reminder goes out. */
