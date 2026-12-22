@@ -53,7 +53,7 @@ class AppointmentEmailIT extends IntegrationTestBase {
 
     @Test
     void confirmationGoesToBothOnlyOncePaid() throws Exception {
-        AppointmentDto a = service.book(as(patient), new BookAppointmentRequest(doctor.getId(), slot(10), "private symptoms"));
+        AppointmentDto a = service.book(as(patient), new BookAppointmentRequest(doctor.getId(), slot(10), "private symptoms"), null).appointment();
         sender.sendDue();
         assertThat(sent).isEmpty();
 
@@ -203,7 +203,7 @@ class AppointmentEmailIT extends IntegrationTestBase {
     }
 
     private Long book(Instant start) {
-        return service.book(as(patient), new BookAppointmentRequest(doctor.getId(), start, null)).id();
+        return service.book(as(patient), new BookAppointmentRequest(doctor.getId(), start, null), null).appointment().id();
     }
 
     private void confirm(Long id) {

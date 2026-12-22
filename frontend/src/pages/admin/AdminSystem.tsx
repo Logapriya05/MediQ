@@ -21,6 +21,7 @@ const ACTIVITY: [string, string][] = [
 ]
 const COLORS = { succeeded: '#009080', client: '#C98500', server: '#D03B3B' } // checked for colour-blind readers and contrast
 
+const sum = (counts: Record<string, number>, ...keys: string[]) => keys.reduce((n, k) => n + (counts[k] ?? 0), 0)
 const ms = (v: number | null) => v === null ? '–' : `${v.toLocaleString('en-IN')} ms`
 const mb = (bytes: number) => `${Math.round(bytes / 1048576)} MB`
 
@@ -64,6 +65,8 @@ export default function AdminSystem() {
   if (!data) return <ErrorBox message={error ?? ''} onRetry={reload} />
 
   const { requests, resources, queues, last24h } = data
+  const { bookings, payments, webhooks, bookingAverageMs } = data.business
+  const refusedWebhooks = sum(webhooks, 'rejected', 'invalid_signature', 'malformed_event', 'error')
   const total = requests.succeeded + requests.clientErrors + requests.serverErrors
   const times = requests.minutes.map(m => m.start)
   const up = data.status === 'UP'
@@ -132,6 +135,17 @@ export default function AdminSystem() {
             {ACTIVITY.map(([action, label]) => <Tile key={action} label={label} value={String(last24h[action] ?? 0)} />)}
           </div>
         ) : <Empty>Not available while the database is down.</Empty>}
+      </Section>
+
+      <Section title='Bookings and payments' note='Since the last restart.'>
+        <div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4'>
+          <Tile label='Booking conflicts' value={String(sum(bookings, 'conflict'))} hint={`${sum(bookings, 'booked', 'moved')} succeeded, ${sum(bookings, 'replayed')} repeated`} />
+          <Tile label='Average booking time' value={ms(Object.keys(bookings).length ? bookingAverageMs : null)} />
+          <Tile label='Payments captured' value={String(sum(payments, 'captured', 'captured_late'))} hint={`${sum(payments, 'captured_late')} too late, refunded`} />
+          <Tile label='Payments failed' value={String(sum(payments, 'failed'))} />
+          <Tile label='Webhooks received' value={String(sum(webhooks, ...Object.keys(webhooks)))} hint={`${sum(webhooks, 'duplicate')} duplicates`} />
+          <Tile label='Webhooks refused' value={String(refusedWebhooks)} bad={refusedWebhooks > 0} hint={`${sum(webhooks, 'invalid_signature')} bad signatures`} />
+        </div>
       </Section>
 
       <div className='grid lg:grid-cols-2 gap-x-6'>

@@ -6,6 +6,7 @@ import com.mediq.appointment.AppointmentStatus;
 import com.mediq.audit.AuditService;
 import com.mediq.auth.CurrentUser;
 import com.mediq.common.ApiException;
+import com.mediq.common.BusinessMetrics;
 import com.mediq.payment.PaymentDtos.*;
 import com.mediq.payment.PaymentProvider.EventKind;
 import com.mediq.payment.PaymentProvider.ProviderEvent;
@@ -17,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -42,10 +44,11 @@ public class PaymentService {
     private final Clock clock;
     private final PaymentProviders providers;
     private final RefundService refunds;
+    private final BusinessMetrics metrics;
 
     public PaymentService(PaymentRepository payments, AppointmentService appointmentService,
                           WebhookEventStore webhookEvents, AuditService audit, TransactionTemplate tx, Clock clock,
-                          PaymentProviders providers, RefundService refunds) {
+                          PaymentProviders providers, RefundService refunds, BusinessMetrics metrics) {
         this.payments = payments;
         this.appointmentService = appointmentService;
         this.webhookEvents = webhookEvents;
@@ -54,6 +57,7 @@ public class PaymentService {
         this.clock = clock;
         this.providers = providers;
         this.refunds = refunds;
+        this.metrics = metrics;
     }
 
     public PaymentDto createOrder(CurrentUser caller, Long appointmentId, String idempotencyKey, String siteUrl) {
@@ -146,8 +150,22 @@ public class PaymentService {
      */
     public WebhookResponse handleWebhook(String providerName, String rawBody, String signature, String eventId) {
         PaymentProvider provider = provider(providerName);
+        String outcome = "error"; // rolled back: the provider will deliver it again
+        try {
+            WebhookResponse response = verifyAndApply(provider, rawBody, signature, eventId);
+            outcome = response.outcome().name().toLowerCase(Locale.ROOT);
+            return response;
+        } catch (ApiException e) {
+            outcome = e.getCode().toLowerCase(Locale.ROOT); // invalid_signature or malformed_event
+            throw e;
+        } finally {
+            metrics.webhook(provider.name(), outcome);
+        }
+    }
+
+    private WebhookResponse verifyAndApply(PaymentProvider provider, String rawBody, String signature, String eventId) {
         if (!provider.verifySignature(rawBody, signature)) {
-            log.warn("Rejected webhook with invalid signature for provider {}", providerName);
+            log.warn("Rejected webhook with invalid signature for provider {}", provider.name());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_SIGNATURE", "Webhook signature verification failed");
         }
         ProviderEvent event = provider.parse(rawBody, eventId)
@@ -194,6 +212,7 @@ public class PaymentService {
                 }
                 payment.transitionTo(PaymentStatus.CAPTURED, now);
                 payment.setProviderPaymentId(event.paymentId());
+                metrics.payment(provider.name(), appointment.getStatus() == AppointmentStatus.PENDING_PAYMENT ? "captured" : "captured_late");
                 audit.record(null, "PAYMENT_CAPTURED", "PAYMENT", payment.getId(), "eventId=" + event.eventId());
                 if (appointment.getStatus() == AppointmentStatus.PENDING_PAYMENT) {
                     appointmentService.confirmPaid(appointment, now);
@@ -212,6 +231,7 @@ public class PaymentService {
                     return new WebhookResponse(WebhookOutcome.IGNORED, "Payment no longer open");
                 }
                 payment.transitionTo(PaymentStatus.FAILED, now);
+                metrics.payment(provider.name(), "failed");
                 audit.record(null, "PAYMENT_FAILED", "PAYMENT", payment.getId(), "eventId=" + event.eventId());
                 return new WebhookResponse(WebhookOutcome.PROCESSED, "Payment failed");
             }

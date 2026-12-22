@@ -59,7 +59,7 @@ class MonitoringIT extends IntegrationTestBase {
     @Test
     void systemStatusReportsTrafficQueuesAndActivity() throws Exception {
         User p = patient("p@test");
-        appointments.book(as(p), new BookAppointmentRequest(doctor("d@test").getId(), tomorrowAt(10, 0), null));
+        appointments.book(as(p), new BookAppointmentRequest(doctor("d@test").getId(), tomorrowAt(10, 0), null), null);
         String admin = bearer(admin());
         // The counts are shared with the other test classes, so make this endpoint one of the busiest.
         for (int i = 0; i < 50; i++) mvc.perform(get("/api/v1/doctors")).andExpect(status().isOk());

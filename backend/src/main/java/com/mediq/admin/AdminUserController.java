@@ -20,8 +20,8 @@ public class AdminUserController {
                                             @RequestParam(required = false) User.Status status,
                                             @RequestParam(required = false) String q,
                                             @RequestParam(defaultValue = "0") int page,
-                                            @RequestParam(defaultValue = "50") int size) {
-        return service.list(role, status, q, page, size);
+                                            @RequestParam(defaultValue = "50") int size, Authentication auth) {
+        return service.list(CurrentUser.from(auth).id(), role, status, q, page, size);
     }
 
     @PostMapping("/{userId}/disable")

@@ -14,6 +14,9 @@ public final class AppointmentDtos {
             @NotNull @Future Instant startAt,
             @Size(max = 500) String reason) {}
 
+    /** replayed: this request was already carried out, and the appointment is the one it created. */
+    public record BookingResult(AppointmentDto appointment, boolean replayed) {}
+
     public record CancelRequest(@Size(max = 300) String reason) {}
 
     public record RescheduleRequest(@NotNull @Future Instant newStartAt) {}

@@ -23,8 +23,8 @@ Implemented and tested is listed in the README. These are **not** done yet:
 * **Email** was tested against Mailpit only, not a real SMTP provider. Addresses are not verified at registration and
   there is no opt-out, so add both before sending to real users. An email can arrive twice if the app stops between
   the mail server accepting it and the result being stored. No SMS.
-* **Leave added during a booking.** A booking made at the same moment as new leave can end up inside it. As with any leave added
-  later, the appointment stays until someone cancels it.
+* **Leave and new hours keep existing appointments.** The doctor is told how many are affected and decides; nothing is cancelled or moved automatically.
+* **Doctor search by date** computes free slots in the backend for every doctor who works that day. Fine for hundreds of doctors; thousands would need stored slots.
 * **Rescheduling** is for patients only; doctor-initiated reschedule is not implemented.
 * **Admin accounts** cannot be created or disabled in the app, only in the database. Disabling a user leaves their booked
   appointments in place; an admin cancels them separately.

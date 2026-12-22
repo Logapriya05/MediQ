@@ -38,7 +38,7 @@ class PaymentWebhookIT extends IntegrationTestBase {
     void bookAndCreateOrder() {
         User doctor = doctor("doc@test");
         patient = patient("p@test");
-        appointment = appointments.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(11, 0), null));
+        appointment = appointments.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(11, 0), null), null).appointment();
         order = payments.createOrder(as(patient), appointment.id(), "idem-1", "http://localhost:5173");
     }
 

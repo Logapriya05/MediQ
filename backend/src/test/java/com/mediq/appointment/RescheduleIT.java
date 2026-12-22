@@ -29,7 +29,7 @@ class RescheduleIT extends IntegrationTestBase {
     void book() {
         doctor = doctor("doc@test");
         patient = patient("pat@test");
-        id = service.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(10, 0), null)).id();
+        id = service.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(10, 0), null), null).appointment().id();
     }
 
     @Test
@@ -37,12 +37,12 @@ class RescheduleIT extends IntegrationTestBase {
         reschedule(patient, tomorrowAt(15, 0)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.startAt").value(tomorrowAt(15, 0).toString()))
                 .andExpect(jsonPath("$.rescheduleCount").value(1));
-        service.book(as(patient("other@test")), new BookAppointmentRequest(doctor.getId(), tomorrowAt(10, 0), null));
+        service.book(as(patient("other@test")), new BookAppointmentRequest(doctor.getId(), tomorrowAt(10, 0), null), null);
     }
 
     @Test
     void rejectsATakenSlot() throws Exception {
-        service.book(as(patient("other@test")), new BookAppointmentRequest(doctor.getId(), tomorrowAt(11, 0), null));
+        service.book(as(patient("other@test")), new BookAppointmentRequest(doctor.getId(), tomorrowAt(11, 0), null), null);
         reschedule(patient, tomorrowAt(11, 0)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SLOT_UNAVAILABLE"));
     }

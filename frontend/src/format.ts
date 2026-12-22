@@ -21,6 +21,13 @@ export function todayKey(tz: string, plusDays = 0) {
   return new Date(Date.UTC(y, m - 1, d + plusDays)).toISOString().slice(0, 10)
 }
 /** The instant at which clocks in the zone show the given time ("2027-03-14T09:30", from a datetime-local input). */
+/** Calendar arithmetic on a YYYY-MM-DD date, independent of any time zone. */
+export function plusDays(date: string, days: number) {
+  const d = new Date(date + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
 export function zonedTimeToIso(local: string, tz: string) {
   const wanted = Date.parse(`${local}Z`)
   const clock = new Intl.DateTimeFormat('en-US', {

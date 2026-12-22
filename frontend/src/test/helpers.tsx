@@ -60,7 +60,7 @@ export function appointment(more: Partial<Appointment> = {}): Appointment {
 export function openApp(path: string, { signedIn = false } = {}) {
   if (signedIn) tokenStore.set('test-token')
   return render(
-    <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[path]}>
       <AuthProvider><App /></AuthProvider>
     </MemoryRouter>)
 }

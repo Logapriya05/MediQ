@@ -11,12 +11,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.*;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class ScheduleService {
+    private static final Duration FAR_AHEAD = Duration.ofDays(3650);
+
     private final DoctorScheduleRepository schedules;
     private final ScheduleExceptionRepository exceptions;
     private final DoctorProfileRepository doctors;
@@ -41,12 +42,21 @@ public class ScheduleService {
     public WeeklyScheduleResponse weeklySchedule(Long doctorId) {
         DoctorProfile d = doctors.findById(doctorId).orElseThrow(() -> ApiException.notFound("Doctor"));
         return new WeeklyScheduleResponse(d.getTimezone(),
-                schedules.findByDoctorIdOrderByWeekdayAscStartTimeAsc(doctorId).stream().map(ScheduleRuleDto::from).toList());
+                schedules.findByDoctorIdOrderByWeekdayAscStartTimeAsc(doctorId).stream().map(ScheduleRuleDto::from).toList(),
+                appointmentsOutsideHours(d));
+    }
+
+    private long appointmentsOutsideHours(DoctorProfile d) {
+        List<SlotGenerator.Rule> rules = schedules.findByDoctorIdOrderByWeekdayAscStartTimeAsc(d.getUserId()).stream().map(ScheduleService::rule).toList();
+        Instant now = clock.instant();
+        return appointments.findActiveOverlapping(d.getUserId(), now, now.plus(FAR_AHEAD)).stream()
+                .filter(a -> rules.stream().noneMatch(r -> SlotGenerator.covers(r, a.getStartAt().atZone(d.zoneId()), a.getEndAt().atZone(d.zoneId()))))
+                .count();
     }
 
     /**
      * Replaces the caller's own weekly schedule. The doctor id always comes from the token,
-     * so a doctor cannot edit someone else's schedule. Existing appointments are unaffected.
+     * so a doctor cannot edit someone else's schedule. Existing appointments stay; the answer says how many no longer fit.
      */
     @Transactional
     public WeeklyScheduleResponse replaceWeeklySchedule(Long doctorId, WeeklyScheduleRequest req) {
@@ -67,6 +77,7 @@ public class ScheduleService {
                 }
             }
         }
+        appointments.lockDoctorCalendar(doctorId); // a booking in progress finishes first, so the count below includes it
         schedules.deleteAllForDoctor(doctorId);
         schedules.flush();
         rules.forEach(r -> schedules.save(new DoctorSchedule(doctorId, r.weekday(), r.start(), r.end(), r.slotMinutes())));
@@ -82,16 +93,21 @@ public class ScheduleService {
         if (Duration.between(req.startAt(), req.endAt()).toDays() > 90) {
             throw ApiException.badRequest("INVALID_RANGE", "An exception may span at most 90 days");
         }
+        appointments.lockDoctorCalendar(doctorId); // no booking can slip into the leave while it is being saved
         ScheduleException e = exceptions.save(new ScheduleException(doctorId, req.startAt(), req.endAt(), req.type(),
                 req.reason(), clock.instant()));
         audit.record(doctorId, "SCHEDULE_EXCEPTION_ADDED", "SCHEDULE_EXCEPTION", e.getId(), "type=" + req.type());
-        return ExceptionDto.from(e);
+        return dto(e);
     }
 
     @Transactional(readOnly = true)
     public List<ExceptionDto> upcomingExceptions(Long doctorId) {
         return exceptions.findByDoctorIdAndEndAtAfterOrderByStartAt(doctorId, clock.instant())
-                .stream().map(ExceptionDto::from).toList();
+                .stream().map(this::dto).toList();
+    }
+
+    private ExceptionDto dto(ScheduleException e) {
+        return ExceptionDto.from(e, appointments.findActiveOverlapping(e.getDoctorId(), e.getStartAt(), e.getEndAt()).size());
     }
 
     @Transactional
@@ -135,6 +151,32 @@ public class ScheduleService {
                 .findFirst();
     }
 
+    /** The given doctors who still have a free slot on this date (in each doctor's own time zone). Three queries, however many doctors. */
+    @Transactional(readOnly = true)
+    public Set<Long> withFreeSlotOn(LocalDate date, Collection<DoctorProfile> candidates) {
+        List<Long> ids = candidates.stream().map(DoctorProfile::getUserId).toList();
+        if (ids.isEmpty()) return Set.of();
+        // Wide enough for the local day in every time zone.
+        Instant from = date.minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant to = date.plusDays(3).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Map<Long, List<SlotGenerator.Rule>> rules = schedules.findByDoctorIdInOrderByStartTimeAsc(ids).stream()
+                .collect(Collectors.groupingBy(DoctorSchedule::getDoctorId, Collectors.mapping(ScheduleService::rule, Collectors.toList())));
+        Map<Long, List<TimeRange>> blocked = new HashMap<>();
+        exceptions.findOverlapping(ids, from, to)
+                .forEach(e -> blocked.computeIfAbsent(e.getDoctorId(), k -> new ArrayList<>()).add(new TimeRange(e.getStartAt(), e.getEndAt())));
+        appointments.findActiveOverlapping(ids, from, to)
+                .forEach(a -> blocked.computeIfAbsent(a.getDoctor().getUserId(), k -> new ArrayList<>()).add(new TimeRange(a.getStartAt(), a.getEndAt())));
+        Instant now = clock.instant();
+        return candidates.stream()
+                .filter(d -> !SlotGenerator.generate(date, date, d.zoneId(), rules.getOrDefault(d.getUserId(), List.of()),
+                        blocked.getOrDefault(d.getUserId(), List.of()), now).isEmpty())
+                .map(DoctorProfile::getUserId).collect(Collectors.toSet());
+    }
+
+    private static SlotGenerator.Rule rule(DoctorSchedule s) {
+        return new SlotGenerator.Rule(s.getWeekday(), s.getStartTime(), s.getEndTime(), s.getSlotDurationMinutes());
+    }
+
     private List<TimeRange> freeSlots(DoctorProfile d, LocalDate from, LocalDate to, Optional<Long> ignoreAppointmentId) {
         ZoneId zone = d.zoneId();
         // Widen by one day each side so ranges crossing midnight/UTC boundaries are included.
@@ -149,7 +191,7 @@ public class ScheduleService {
                 .forEach(a -> blocked.add(new TimeRange(a.getStartAt(), a.getEndAt())));
 
         List<SlotGenerator.Rule> rules = schedules.findByDoctorIdOrderByWeekdayAscStartTimeAsc(d.getUserId()).stream()
-                .map(s -> new SlotGenerator.Rule(s.getWeekday(), s.getStartTime(), s.getEndTime(), s.getSlotDurationMinutes()))
+                .map(ScheduleService::rule)
                 .toList();
         return SlotGenerator.generate(from, to, zone, rules, blocked, clock.instant());
     }

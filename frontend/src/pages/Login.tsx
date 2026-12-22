@@ -52,8 +52,8 @@ export default function Login() {
           {busy ? 'Please wait…' : mode === 'Sign Up' ? 'Create account' : 'Login'}
         </button>
         {mode === 'Sign Up'
-          ? <p>Already have an account? <span onClick={() => setMode('Login')} className='text-primary underline cursor-pointer'>Login here</span></p>
-          : <p>Create a new account? <span onClick={() => setMode('Sign Up')} className='text-primary underline cursor-pointer'>Click here</span></p>}
+          ? <p>Already have an account? <button type='button' onClick={() => setMode('Login')} className='text-primary underline'>Login here</button></p>
+          : <p>Create a new account? <button type='button' onClick={() => setMode('Sign Up')} className='text-primary underline'>Click here</button></p>}
         <p>Are you a doctor? <Link to='/doctor/register' className='text-primary underline'>Register as a doctor</Link></p>
       </div>
     </form>

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { api, ApiError, errorMessage } from '../api'
 import { useAuth } from '../auth'
@@ -13,6 +13,7 @@ import { ErrorBox, Loading } from '../components/States'
 
 export default function Appointment() {
   const { doctorId } = useParams()
+  const startDate = useSearchParams()[0].get('date') ?? undefined
   const navigate = useNavigate()
   const { user } = useAuth()
   const doctor = useApi(() => api.get<DoctorDetail>(`/api/v1/doctors/${doctorId}`), [doctorId])
@@ -23,6 +24,8 @@ export default function Appointment() {
   const [reason, setReason] = useState('')
   const [booking, setBooking] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+  // One key per chosen slot: pressing Book again after a lost answer returns the same appointment instead of a conflict.
+  const attempt = useRef({ slot: '', key: '' })
 
   if (doctor.loading) return <Loading />
   if (doctor.error || !doctor.data) return <ErrorBox message={doctor.error ?? 'Doctor not found'} />
@@ -32,9 +35,11 @@ export default function Appointment() {
     if (!user) { toast.info('Please log in to book an appointment'); navigate('/login', { state: { from: `/appointment/${d.id}` } }); return }
     if (user.role !== 'PATIENT') { toast.warn('Only patient accounts can book appointments'); return }
     if (!slot) { toast.warn('Please choose a time slot'); return }
+    if (attempt.current.slot !== slot.startAt) attempt.current = { slot: slot.startAt, key: crypto.randomUUID() }
     setBooking(true)
     try {
-      const a = await api.post<Appt>('/api/v1/appointments', { doctorId: d.id, startAt: slot.startAt, reason: reason || undefined })
+      const a = await api.post<Appt>('/api/v1/appointments', { doctorId: d.id, startAt: slot.startAt, reason: reason || undefined },
+        { 'Idempotency-Key': attempt.current.key })
       toast.success(`Slot held for ${fmtDateTime(a.startAt, a.doctorTimezone)}. Complete payment to confirm.`)
       navigate('/my-appointments')
     } catch (e) {
@@ -69,7 +74,7 @@ export default function Appointment() {
       <div className='sm:ml-72 sm:pl-4 mt-8 font-medium text-[#565656]'>
         <p>Booking slots</p>
         {d.acceptingAppointments
-          ? <SlotPicker doctorId={d.id} timezone={d.timezone} selected={slot} onSelect={setSlot} refreshKey={refreshKey} />
+          ? <SlotPicker doctorId={d.id} timezone={d.timezone} selected={slot} onSelect={setSlot} refreshKey={refreshKey} startDate={startDate} />
           : <p className='text-sm text-zinc-500 mt-3'>This doctor is not accepting appointments right now.</p>}
         <label className='block mt-6 text-sm font-normal max-w-xl'>
           Reason for visit (optional, visible only to you and the doctor)

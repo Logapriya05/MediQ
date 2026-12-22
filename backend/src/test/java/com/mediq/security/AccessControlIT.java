@@ -23,7 +23,7 @@ class AccessControlIT extends IntegrationTestBase {
         User doctor = doctor("doc@test");
         User owner = patient("owner@test");
         User other = patient("other@test");
-        var a = appointments.book(as(owner), new BookAppointmentRequest(doctor.getId(), tomorrowAt(10, 0), "private"));
+        var a = appointments.book(as(owner), new BookAppointmentRequest(doctor.getId(), tomorrowAt(10, 0), "private"), null).appointment();
 
         mvc.perform(get("/api/v1/appointments/" + a.id()).header("Authorization", bearer(other)))
                 .andExpect(status().isNotFound());
@@ -40,7 +40,7 @@ class AccessControlIT extends IntegrationTestBase {
         User doctorA = doctor("a@test");
         User doctorB = doctor("b@test");
         User p = patient("p@test");
-        var a = appointments.book(as(p), new BookAppointmentRequest(doctorA.getId(), tomorrowAt(10, 0), "headache"));
+        var a = appointments.book(as(p), new BookAppointmentRequest(doctorA.getId(), tomorrowAt(10, 0), "headache"), null).appointment();
 
         mvc.perform(get("/api/v1/appointments/" + a.id()).header("Authorization", bearer(doctorB)))
                 .andExpect(status().isNotFound());

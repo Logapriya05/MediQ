@@ -49,18 +49,20 @@ export default function Navbar() {
 
       <div className='flex items-center gap-4'>
         {user ? (
-          <div className='flex items-center gap-2 cursor-pointer group relative'>
-            <img className='w-8 rounded-full' src={assets.profile_pic} alt='' />
-            <span className='hidden sm:inline text-zinc-700'>{user.fullName.split(' ')[0]}</span>
-            <img className='w-2.5' src={assets.dropdown_icon} alt='' />
-            <div className='absolute top-0 right-0 pt-14 text-base font-medium text-gray-600 z-20 hidden group-hover:block'>
+          <div className='group relative'>
+            <button aria-label='Account menu' className='flex items-center gap-2'>
+              <img className='w-8 rounded-full' src={assets.profile_pic} alt='' />
+              <span className='hidden sm:inline text-zinc-700'>{user.fullName.split(' ')[0]}</span>
+              <img className='w-2.5' src={assets.dropdown_icon} alt='' />
+            </button>
+            <div className='absolute top-full right-0 pt-3 text-base font-medium text-gray-600 z-20 hidden group-hover:block group-focus-within:block'>
               <div className='min-w-48 bg-gray-50 rounded flex flex-col gap-4 p-4 shadow'>
                 {user.role === 'PATIENT' && <>
-                  <p onClick={() => navigate('/my-profile')} className='hover:text-black'>My Profile</p>
-                  <p onClick={() => navigate('/my-appointments')} className='hover:text-black'>My Appointments</p>
+                  <button onClick={() => navigate('/my-profile')} className='text-left hover:text-black'>My Profile</button>
+                  <button onClick={() => navigate('/my-appointments')} className='text-left hover:text-black'>My Appointments</button>
                 </>}
-                <p onClick={() => navigate('/notifications')} className='hover:text-black'>Notifications</p>
-                <p onClick={doLogout} className='hover:text-black'>Logout</p>
+                <button onClick={() => navigate('/notifications')} className='text-left hover:text-black'>Notifications</button>
+                <button onClick={doLogout} className='text-left hover:text-black'>Logout</button>
               </div>
             </div>
           </div>
@@ -69,12 +71,12 @@ export default function Navbar() {
             Create account
           </button>
         )}
-        <img onClick={() => setShowMenu(true)} className='w-6 md:hidden' src={assets.menu_icon} alt='Open menu' />
+        <button onClick={() => setShowMenu(true)} aria-label='Open menu' className='md:hidden'><img className='w-6' src={assets.menu_icon} alt='' /></button>
 
-        <div className={`md:hidden ${showMenu ? 'fixed w-full' : 'h-0 w-0'} right-0 top-0 bottom-0 z-20 overflow-hidden bg-white transition-all`}>
+        <div className={`md:hidden ${showMenu ? 'fixed w-full' : 'invisible h-0 w-0'} right-0 top-0 bottom-0 z-20 overflow-hidden bg-white transition-all`}>
           <div className='flex items-center justify-between px-5 py-6'>
             <Logo className='h-11 w-auto' />
-            <img onClick={() => setShowMenu(false)} src={assets.cross_icon} className='w-7' alt='Close menu' />
+            <button onClick={() => setShowMenu(false)} aria-label='Close menu'><img src={assets.cross_icon} className='w-7' alt='' /></button>
           </div>
           <ul className='flex flex-col items-center gap-2 mt-5 px-5 text-lg font-medium'>
             {links.map(l => (

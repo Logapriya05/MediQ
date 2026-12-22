@@ -56,7 +56,10 @@ curl -s -X POST http://localhost:8080/api/v1/appointments -H "Authorization: Bea
 ```
 The fee comes from the doctor's profile; the client cannot send a price.
 
-Booking the same slot again (any patient):
+Add `-H 'Idempotency-Key: <random text>'` to make a repeat safe: the same key returns the same appointment with `200` instead of `201`.
+The same key for another slot or doctor is `409 IDEMPOTENCY_KEY_REUSED`.
+
+Booking the same slot again without that key (any patient):
 ```json
 { "type": "about:blank", "title": "Conflict", "status": 409,
   "detail": "This slot is no longer available", "instance": "/api/v1/appointments", "code": "SLOT_UNAVAILABLE" }

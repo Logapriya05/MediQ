@@ -9,7 +9,7 @@ Diagrams: [architecture.md](architecture.md). The booking guarantee: [double-boo
 2. `appointment/AppointmentService.java`: `book`, `cancel`, `reschedule`.
 3. `backend/src/main/resources/db/migration/V1__core_schema.sql`: the `appointments` table and its constraint.
 4. `payment/PaymentService.java`: `createOrder`, `handleWebhook`, `apply`.
-5. `auth/SecurityConfig.java`: who may call what.
+5. `auth/SecurityConfig.java`: who may call what. Every endpoint: [api-access.md](api-access.md).
 
 ## One request from start to end
 
@@ -19,7 +19,7 @@ Diagrams: [architecture.md](architecture.md). The booking guarantee: [double-boo
 2. Spring Security checks the JWT signature and expiry. `ActiveAccountValidator` checks that the account is not disabled.
 3. `RateLimitInterceptor` counts the call (`@RateLimited` on the controller method).
 4. `AppointmentController` turns the JSON into a validated DTO, and `@PreAuthorize` checks the role. The patient id comes from the token (`CurrentUser`), never from the body.
-5. `AppointmentService.book` runs in a transaction: doctor lock, slot check, insert, audit row.
+5. `AppointmentService.book` runs in a transaction: doctor lock, idempotency key, slot check, insert, audit row.
 6. The transaction commits and the response is a DTO, not the JPA entity.
 7. If anything throws, `GlobalExceptionHandler` answers with Problem Details and a stable `code`.
 

@@ -93,3 +93,14 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 
 **Next task**
 * Pay once with a Stripe test card on the live site and check that the appointment is confirmed. **Not verified yet.**
+
+## 2026-12-22 — Release checklist
+
+* Compared the project with the implementation checklist and closed the gaps: safe repeats of a booking (V6), date search by real free slots,
+  name search and sorting, metrics for bookings, payments and webhooks, OpenAPI, tested access table, ER diagram, backup and recovery,
+  warnings when leave or new hours affect bookings, audit of admin reads, appointment details page, cancel dialog, keyboard access.
+* Fixed: a booking made at the same moment as new leave could end up inside it.
+* Upgraded React Router, Vite, Vitest and jsdom: `npm audit` went from 9 findings (3 critical, 3 high) to 0. Needs Node 22.12 or newer.
+* 136 backend and 43 frontend tests pass. All three roles checked in the running app with a browser, with simulated payments. A backup was restored
+  into an empty database and the backend started on it.
+* **Not tested:** backup against the live Neon database; a full Stripe payment on the live site. Java libraries were not scanned for known vulnerabilities.

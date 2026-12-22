@@ -25,7 +25,7 @@ class RetentionJobIT extends IntegrationTestBase {
     private int count(String sql, Object... args) { return jdbc.queryForObject("SELECT count(*) FROM " + sql, Integer.class, args); }
 
     private Long appointment(User patient, User doctor, int hour, int daysAgo) {
-        Long id = appointments.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(hour, 0), "headache")).id();
+        Long id = appointments.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(hour, 0), "headache"), null).appointment().id();
         jdbc.update("""
                 UPDATE appointments SET status = 'COMPLETED', start_at = now() - make_interval(days => ?) - interval '1 hour',
                        end_at = now() - make_interval(days => ?) WHERE id = ?""", daysAgo, daysAgo, id);
@@ -81,7 +81,7 @@ class RetentionJobIT extends IntegrationTestBase {
         User booked = patient("booked@test");
         User d = doctor("d@test");
         Long kept = appointment(gone, d, 9, 10);
-        appointments.book(as(booked), new BookAppointmentRequest(d.getId(), tomorrowAt(12, 0), null));
+        appointments.book(as(booked), new BookAppointmentRequest(d.getId(), tomorrowAt(12, 0), null), null);
         jdbc.update("UPDATE users SET status = 'DISABLED', disabled_at = now() - interval '181 days' WHERE id IN (?, ?, ?)", gone.getId(), booked.getId(), d.getId());
         jdbc.update("UPDATE users SET status = 'DISABLED', disabled_at = now() - interval '179 days' WHERE id = ?", recent.getId());
 
