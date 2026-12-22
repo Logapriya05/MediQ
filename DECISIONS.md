@@ -86,3 +86,11 @@
   (more infrastructure for one job).
 * **Consequences:** delivery is at least once, so a crash at the wrong moment can repeat an email. Emails are rendered
   when sent, so the table stores no address or text.
+
+## ADR-014 Free demo on Render and Neon
+* **Decision:** `render.yaml` runs the backend image and a static frontend; PostgreSQL is on Neon. The browser calls the
+  backend directly (CORS), and the image carries a class-data archive (CDS) to shorten starts on 0.1 CPU.
+* **Alternatives:** Render's free PostgreSQL (expires after 30 days); serving the frontend from Spring Boot (one URL, but
+  the whole site would be down while the backend wakes).
+* **Consequences:** the first request after 15 idle minutes waits for a start; the frontend explains the wait and retries
+  reads, never writes. Client IPs for rate limits come from `CF-Connecting-IP`, because a visitor can fake `X-Forwarded-For`.

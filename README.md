@@ -115,6 +115,10 @@ result, and the refund worker polls. To also receive **webhooks**, Razorpay need
 `https://<public-host>/api/v1/payments/webhooks/razorpay` with the same secret and the events `payment.authorized`,
 `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`.
 
+## Deploy a live demo
+
+Free hosting on Render and Neon, set up by [render.yaml](render.yaml). Steps: [docs/deploy.md](docs/deploy.md).
+
 ## Tests
 
 ```bash
@@ -158,8 +162,8 @@ Full examples: [docs/api-examples.md](docs/api-examples.md).
 ## Environment variables
 
 See [.env.example](.env.example). Key ones: `MEDIQ_DB_URL`, `MEDIQ_DB_USER`, `MEDIQ_DB_PASSWORD`,
-`MEDIQ_JWT_SECRET` (32+ chars), `MEDIQ_FAKE_WEBHOOK_SECRET`, `MEDIQ_FAKE_SIMULATOR_ENABLED` (must be `false`
-outside local dev), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`,
+`MEDIQ_JWT_SECRET` (32+ chars), `MEDIQ_FAKE_WEBHOOK_SECRET`, `MEDIQ_FAKE_SIMULATOR_ENABLED` (`true` only for
+local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`,
 `MEDIQ_MAIL_*`, `MEDIQ_REMINDER_HOURS`, `MEDIQ_APP_URL` (links in emails).
 
 ## Screenshots

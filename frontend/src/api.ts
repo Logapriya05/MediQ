@@ -17,9 +17,46 @@ export const tokenStore = {
 let onUnauthorized: () => void = () => {}
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn }
 
+// Free hosting puts an idle backend to sleep, and waking it takes a minute or more. Screens subscribe to
+// "slow" to explain the wait, and reads are retried until the backend answers.
+const SLOW_AFTER_MS = 4_000
+const RETRY_EVERY_MS = 4_000
+const GIVE_UP_AFTER_MS = 240_000
+const slowRequests = new Set<symbol>()
+const slowListeners = new Set<() => void>()
+
+export const slowness = {
+  isSlow: () => slowRequests.size > 0,
+  subscribe: (fn: () => void) => { slowListeners.add(fn); return () => { slowListeners.delete(fn) } },
+}
+
+async function trackSlow<T>(work: () => Promise<T>): Promise<T> {
+  const id = Symbol()
+  const notify = () => slowListeners.forEach(fn => fn())
+  const timer = setTimeout(() => { slowRequests.add(id); notify() }, SLOW_AFTER_MS)
+  try { return await work() } finally {
+    clearTimeout(timer)
+    if (slowRequests.delete(id)) notify()
+  }
+}
+
+/** Only GET is repeated: repeating a POST could book or pay twice. */
+async function fetchWhenAwake(url: string, init: RequestInit): Promise<Response> {
+  const canRetry = import.meta.env.PROD && init.method === 'GET'
+  const deadline = Date.now() + GIVE_UP_AFTER_MS
+  for (;;) {
+    const res = await fetch(url, init).catch((e: unknown) => {
+      if (!canRetry || Date.now() > deadline) throw e
+      return null
+    })
+    if (res && !(canRetry && [502, 503, 504].includes(res.status) && Date.now() < deadline)) return res
+    await new Promise(r => setTimeout(r, RETRY_EVERY_MS))
+  }
+}
+
 async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const token = tokenStore.get()
-  const res = await fetch(BASE + path, {
+  const res = await trackSlow(() => fetchWhenAwake(BASE + path, {
     method,
     headers: {
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
@@ -27,7 +64,7 @@ async function request<T>(method: string, path: string, body?: unknown, headers:
       ...headers,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  }))
   if (res.status === 204) return undefined as T
   const text = await res.text()
   const data = text ? JSON.parse(text) : undefined

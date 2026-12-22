@@ -109,7 +109,8 @@ public class SecurityConfig {
     @Bean
     CorsConfigurationSource corsConfigurationSource(MediqProperties props) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(props.cors().allowedOrigins());
+        // Patterns, so a host-assigned suffix (https://mediq-web-ab12.onrender.com) can be allowed. Exact origins still work.
+        config.setAllowedOriginPatterns(props.cors().allowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
