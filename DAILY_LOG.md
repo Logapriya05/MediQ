@@ -53,3 +53,11 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 * The patient reschedule flow already existed; added the integration tests it was missing.
 * 68 backend tests and the frontend build pass. Checked in the running app: book, pay, reschedule, reminder, cancel, with
   every email arriving in Mailpit. **Not tested:** a real SMTP provider.
+
+## 2026-12-22 — Health checks, structured logs and a system page
+
+* Health check for the background jobs, health details for admins only, `/actuator/metrics` behind an admin token.
+* Request ids in responses, errors and logs; one log line per request; JSON logs in the Docker image.
+* Admin **System** page: health, traffic and response times of the last hour, activity, jobs, queues, busiest endpoints.
+* Fixed: unknown URLs, wrong HTTP methods and wrong content types were answered with 500; they now get 404, 405 and 415.
+* 80 backend tests and the frontend build pass. Checked in the running app, including with the database stopped.

@@ -21,6 +21,8 @@ RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app \
         -Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \
         -jar /app/app.jar \
     && rm /tmp/app.jar
+# One JSON object per log line (Elastic Common Schema), so a log tool can filter by field.
+ENV LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs
 USER mediq
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:SharedArchiveFile=/app/app.jsa", "-jar", "/app/app.jar"]

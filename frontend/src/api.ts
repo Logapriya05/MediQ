@@ -70,7 +70,9 @@ async function request<T>(method: string, path: string, body?: unknown, headers:
   const data = text ? JSON.parse(text) : undefined
   if (!res.ok) {
     if (res.status === 401 && token) onUnauthorized()
-    throw new ApiError(res.status, data?.code ?? 'ERROR', data?.detail ?? `Request failed (${res.status})`, data?.errors)
+    // The request id is in the backend's logs, so a reported error can be looked up.
+    const reference = res.status >= 500 && data?.requestId ? ` (reference ${data.requestId})` : ''
+    throw new ApiError(res.status, data?.code ?? 'ERROR', (data?.detail ?? `Request failed (${res.status})`) + reference, data?.errors)
   }
   return data as T
 }

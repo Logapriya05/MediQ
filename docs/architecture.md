@@ -11,7 +11,8 @@ React + TypeScript (Vite)  ──/api──▶  Spring Boot 3 (one deployable, m
                                        ├─ payment       provider adapter, orders, webhooks, state machine
                                        ├─ notification  in-app notifications (after commit), email outbox + reminders
                                        ├─ audit         append-only audit events
-                                       └─ admin         approval, dashboards, audit views
+                                       ├─ admin         approval, dashboards, audit views
+                                       └─ monitoring    request log, traffic statistics, job health, system page
                                               │
                                               ▼
                                        PostgreSQL 16 (Flyway)
@@ -87,6 +88,23 @@ Emails leave out the visit reason and the specialty.
 it (a webhook may have confirmed it meanwhile), and moves it to `EXPIRED`, which frees the slot because the
 exclusion constraint only covers active statuses.
 
+### Monitoring
+
+```text
+request ──▶ RequestLogFilter: request id → MDC and X-Request-Id
+              ▶ Spring Security ▶ RequestContext: user id → MDC ▶ controller, services (their log lines carry both)
+            RequestLogFilter: one summary line; RequestStats counts it in the current minute
+```
+
+* `RequestStats` keeps 60 one-minute buckets in memory (counts by result and a latency histogram). p50 and p95 are
+  interpolated inside a histogram bucket, so they are estimates.
+* `BackgroundJobs` reads what Spring records about each `@Scheduled` method. The last run failed, or none started for the
+  interval plus 10 minutes: `/actuator/health` turns `DOWN`.
+* `GET /admin/system` combines both with Micrometer meters, queue sizes and the audit log. While the database is down it
+  leaves out the parts that
+  need it and still answers (after 30 s, the connection timeout). Opening the page needs the database, because the
+  frontend loads the user first; a page that is already open can be refreshed.
+
 ## State machines
 
 Appointment: `PENDING_PAYMENT → CONFIRMED | CANCELLED | EXPIRED`, `CONFIRMED → CANCELLED | COMPLETED | NO_SHOW`;
@@ -101,6 +119,7 @@ Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 * Ownership in services: non-owners get 404. Doctor endpoints never take a doctor id from the client.
 * Webhook endpoint is public but requires a valid provider signature.
 * Admin views of appointments omit the free-text `reason` (health information).
+* `/actuator/**` needs ADMIN, except health, which shows anonymous callers only `UP` or `DOWN`.
 * Passwords: BCrypt. Login errors do not reveal whether an email exists.
 
 ## Data model

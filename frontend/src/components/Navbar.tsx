@@ -22,6 +22,7 @@ const adminLinks: Link[] = [
   { to: '/admin/doctors', label: 'DOCTORS' },
   { to: '/admin/appointments', label: 'APPOINTMENTS' },
   { to: '/admin/audit', label: 'AUDIT LOG' },
+  { to: '/admin/system', label: 'SYSTEM' },
 ]
 
 export default function Navbar() {
