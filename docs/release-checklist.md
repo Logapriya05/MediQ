@@ -5,7 +5,12 @@ Checked on 2026-12-22 against the code of this version. "Proof" names the test o
 **Still open**
 
 * A complete card payment on Stripe's test page on the live site. Stripe is tested against a stub of its API, and the whole payment flow with the fake provider.
-* The Java libraries have not been scanned for known vulnerabilities. `npm audit` reports none for the frontend.
+* Three known Spring Framework 6.2.19 vulnerabilities stay open: CVE-2026-59281, CVE-2026-47890 and CVE-2026-47884. The
+  6.2 fixes are for paying customers only; the free fix is Spring Framework 7.0.9, which means moving to Spring Boot 4.
+  They need HTML form errors, server-sent event fragments and `XsltView`, and MediQ's JSON API uses none of these.
+
+The Java libraries were scanned on 2026-12-22 against the OSV database: 25 findings, 22 of them fixed by the version
+overrides in `backend/pom.xml`. `npm audit` reports none for the frontend.
 
 ## Roles and journeys
 
