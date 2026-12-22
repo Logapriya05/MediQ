@@ -17,7 +17,12 @@ into an empty database, row counts matched, and the backend started on the copy.
 
 What exists already: Neon keeps the change history of the free plan for 6 hours, up to 1 GB
 ([Neon docs](https://neon.com/docs/postgres/backup-restore/history-window), checked 2026-12-22). That covers a mistake noticed at once, not one
-from last week, and not the loss of the Neon account. So also take a dump before every migration, and once a week if the data matters:
+from last week, and not the loss of the Neon account. So also take a dump before every migration, and once a week if the data matters.
+
+Without a dump, Neon can also hold one manual snapshot on the free plan (Backup & Restore > Create). It does not expire, but it is lost with
+the Neon account. The live database has one, taken 2026-12-22 after migration V6; restoring it has not been tried.
+
+Taking a dump:
 
 ```bash
 # Connection string from Neon (Connect > connection pooling off > psql). It contains the password: do not commit it.
