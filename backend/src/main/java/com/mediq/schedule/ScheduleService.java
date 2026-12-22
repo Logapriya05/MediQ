@@ -4,7 +4,6 @@ import com.mediq.appointment.AppointmentRepository;
 import com.mediq.audit.AuditService;
 import com.mediq.common.ApiException;
 import com.mediq.common.MediqProperties;
-import com.mediq.doctor.ApprovalStatus;
 import com.mediq.doctor.DoctorProfile;
 import com.mediq.doctor.DoctorProfileRepository;
 import com.mediq.schedule.ScheduleDtos.*;
@@ -108,7 +107,7 @@ public class ScheduleService {
     @Transactional(readOnly = true)
     public AvailabilityResponse availability(Long doctorId, LocalDate from, LocalDate to) {
         DoctorProfile d = doctors.findById(doctorId)
-                .filter(p -> p.getApprovalStatus() == ApprovalStatus.APPROVED)
+                .filter(DoctorProfile::isListed)
                 .orElseThrow(() -> ApiException.notFound("Doctor"));
         if (to.isBefore(from)) {
             throw ApiException.badRequest("INVALID_RANGE", "to must not be before from");

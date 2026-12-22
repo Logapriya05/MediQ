@@ -127,3 +127,21 @@ curl -s -X PUT http://localhost:8080/api/v1/doctor/schedule -H "Authorization: B
   -d '{"rules":[{"weekday":1,"startTime":"09:00","endTime":"12:00","slotDurationMinutes":20}]}'
 ```
 Overlapping blocks on the same day return `400 OVERLAPPING_SCHEDULE`.
+
+## Admin: users, specialties and booking rules
+
+```bash
+curl -s "http://localhost:8080/api/v1/admin/users?role=PATIENT&q=vikram" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X POST http://localhost:8080/api/v1/admin/users/3/disable -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X POST http://localhost:8080/api/v1/admin/specialties -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name":"Cardiologist"}'
+curl -s -X PUT http://localhost:8080/api/v1/admin/booking-policy -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"paymentHoldMinutes":20,"cancellationCutoffHours":2,"maxReschedules":2}'
+```
+| Case | Response |
+|---|---|
+| Disabled user's old token | `401 UNAUTHORIZED` |
+| Disabled user logs in | `403 ACCOUNT_DISABLED` |
+| Disable an admin | `409 ADMIN_PROTECTED` |
+| Delete a specialty that doctors use | `409 SPECIALTY_IN_USE` |
+| Same name in other capitals | `409 SPECIALTY_EXISTS` |

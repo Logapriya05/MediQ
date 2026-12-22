@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mediq.common.MediqProperties;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -32,6 +34,7 @@ public class RazorpayPaymentProvider implements PaymentProvider {
     private final MediqProperties.Payments.Razorpay config;
     private final ObjectMapper mapper;
     private final RestClient http;
+    private final CircuitBreaker breaker = ProviderCircuitBreaker.create("razorpay");
 
     public RazorpayPaymentProvider(MediqProperties props, ObjectMapper mapper, RestClient.Builder builder) {
         this.config = props.payments().razorpay();
@@ -78,9 +81,9 @@ public class RazorpayPaymentProvider implements PaymentProvider {
             String status = p.path("status").asText();
             EventKind kind = switch (status) {
                 case "authorized" -> EventKind.AUTHORIZED;
-                case "captured", "refunded" -> EventKind.CAPTURED;
+                case "captured" -> EventKind.CAPTURED;
                 case "failed" -> EventKind.FAILED;
-                default -> EventKind.UNKNOWN;
+                default -> EventKind.UNKNOWN; // "refunded" too: that money already went back, so it confirms nothing
             };
             // Deterministic id: asking twice about the same payment is deduplicated like a repeated webhook.
             events.add(paymentEvent("sync_" + p.path("id").asText() + "_" + kind, "sync." + status, kind, p));
@@ -160,9 +163,11 @@ public class RazorpayPaymentProvider implements PaymentProvider {
             throw new PaymentProviderException("Razorpay " + action + ": API keys are not configured", null);
         }
         try {
-            JsonNode body = request.get();
+            JsonNode body = breaker.executeSupplier(request);
             if (body == null) throw new PaymentProviderException("Razorpay " + action + ": empty response", null);
             return body;
+        } catch (CallNotPermittedException e) {
+            throw new PaymentProviderException("Razorpay " + action + ": not sent, because recent calls failed", e);
         } catch (RestClientResponseException e) {
             String reason;
             try {

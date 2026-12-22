@@ -3,7 +3,8 @@
 # MediQ — Doctor Appointment Booking (Java full stack)
 
 MediQ lets patients find approved doctors, see live availability, hold a slot, pay, and get a confirmed
-appointment. Doctors manage their weekly hours and leave; admins approve doctors and review an audit log.
+appointment. Doctors manage their weekly hours and leave; admins approve doctors, manage users,
+specialties and booking rules, and review an audit log.
 
 It is the Java rewrite of my earlier MERN project *Prescripto* (renamed, new MediQ logo, re-themed from blue to the logo's deep teal and leaf green).
 The focus is backend correctness: **a slot can never be double-booked**, appointment and payment states are
@@ -18,11 +19,11 @@ explicit state machines, and payments are confirmed **only** by what the provide
 | Backend | Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA, Spring Security (JWT, HS256), Bean Validation |
 | Database | PostgreSQL 16, Flyway migrations (`ddl-auto=validate`) |
 | Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
-| Tests | JUnit 5, Spring Boot Test, MockMvc, Testcontainers (real PostgreSQL) |
+| Tests | JUnit 5, Spring Boot Test, MockMvc, Testcontainers (real PostgreSQL); Vitest and Testing Library for the frontend |
 | Dev/CI | Docker Compose (Postgres and Mailpit by default; app containers behind a profile), GitHub Actions |
 
 Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment`, `payment`, `notification`,
-`audit`, `admin`). See [docs/architecture.md](docs/architecture.md).
+`audit`, `admin`, `monitoring`, `retention`). See [docs/architecture.md](docs/architecture.md).
 
 ## The interesting parts
 
@@ -37,6 +38,8 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
   A late "captured" event for a cancelled/expired appointment never revives it; the payment is refunded instead.
 * **Refunds** run in a background worker with idempotency keys, exponential backoff and an admin retry, so a slow
   provider never blocks a cancellation and a retry never refunds twice.
+* **Lost webhooks are found.** A background job asks the provider about unconfirmed orders and confirms or refunds what it
+  finds. A Resilience4j circuit breaker stops calls to a provider that is down.
 * **Emails** (confirmation, reschedule, cancellation, and reminders 24 h and 2 h before) go through a transactional
   outbox: the row commits together with the appointment change and a worker sends it with retries, so a mail outage
   never affects a booking. Moving or cancelling an appointment drops its queued reminders.
@@ -137,8 +140,9 @@ Free hosting on Render and Neon, set up by [render.yaml](render.yaml). Steps: [d
 
 ```bash
 cd backend
-./mvnw test     # 80 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
+./mvnw test     # 116 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
+npm test        # 37 tests: pages, API client, time zones (Vitest, Testing Library)
 npm run build   # TypeScript type-check + production build
 ```
 
@@ -189,15 +193,15 @@ Full examples: [docs/api-examples.md](docs/api-examples.md).
 | Appointments | `POST /appointments`, `GET /appointments`, `GET /appointments/{id}`, `POST /appointments/{id}/cancel`, `POST /appointments/{id}/reschedule` |
 | Payments | `POST /appointments/{id}/payment-order`, `GET /appointments/{id}/payment`, `POST /appointments/{id}/payment/sync`, `POST /payments/webhooks/{provider}` |
 | Doctor | `GET/PUT /doctor/schedule`, `GET/POST /doctor/schedule-exceptions`, `DELETE /doctor/schedule-exceptions/{id}`, `GET /doctor/appointments`, `POST /doctor/appointments/{id}/complete`, `POST /doctor/appointments/{id}/no-show`, `GET/PATCH /doctor/profile` |
-| Admin | `GET /admin/dashboard`, `GET /admin/doctors`, `POST /admin/doctors/{id}/approve`, `POST /admin/doctors/{id}/reject`, `GET /admin/appointments`, `POST /admin/appointments/{id}/retry-refund`, `GET /admin/audit-events`, `GET /admin/system` |
-| Other | `GET /notifications`, `POST /notifications/{id}/read`, dev-only `POST /dev/fake-payments/{appointmentId}/simulate` |
+| Admin | `GET /admin/dashboard`, `GET /admin/doctors`, `POST /admin/doctors/{id}/approve`, `POST /admin/doctors/{id}/reject`, `GET /admin/appointments`, `POST /admin/appointments/{id}/retry-refund`, `GET /admin/audit-events`, `GET /admin/system`, `GET /admin/users?role=&status=&q=`, `POST /admin/users/{id}/disable`, `POST /admin/users/{id}/enable`, `POST /admin/specialties`, `PUT/DELETE /admin/specialties/{id}`, `PUT /admin/booking-policy` |
+| Other | `GET /booking-policy`, `GET /notifications`, `POST /notifications/{id}/read`, dev-only `POST /dev/fake-payments/{appointmentId}/simulate` |
 
 ## Environment variables
 
 See [.env.example](.env.example). Key ones: `MEDIQ_DB_URL`, `MEDIQ_DB_USER`, `MEDIQ_DB_PASSWORD`,
 `MEDIQ_JWT_SECRET` (32+ chars), `MEDIQ_FAKE_WEBHOOK_SECRET`, `MEDIQ_FAKE_SIMULATOR_ENABLED` (`true` only for
 local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_STRIPE_*`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`,
-`MEDIQ_MAIL_*`, `MEDIQ_REMINDER_HOURS`, `MEDIQ_APP_URL` (links in emails).
+`MEDIQ_MAIL_*`, `MEDIQ_REMINDER_HOURS`, `MEDIQ_APP_URL` (links in emails), `MEDIQ_RETENTION_ENABLED`. An admin can override the hold and cut-off under **Settings**; saved values win.
 
 ## Screenshots
 
@@ -208,6 +212,14 @@ local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_STRIPE_*`
 | Admin: doctor approval | Doctor: weekly schedule |
 |---|---|
 | ![](docs/screenshots/admin_doctors.png) | ![](docs/screenshots/doctor_schedule.png) |
+
+| Admin: users | Admin: booking rules and specialties |
+|---|---|
+| ![](docs/screenshots/admin_users.png) | ![](docs/screenshots/admin_settings.png) |
+
+## Data retention
+
+Old personal data is deleted by a daily job. Rules and periods: [docs/data-retention.md](docs/data-retention.md).
 
 ## Limitations
 

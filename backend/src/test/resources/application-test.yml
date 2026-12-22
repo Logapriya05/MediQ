@@ -10,6 +10,7 @@ mediq:
   payments:
     provider: fake # whatever the developer's .env says
     refund-sweep-ms: 3600000 # tests run the worker themselves
+    reconcile-sweep-ms: 3600000
     razorpay:
       key-id: ""
       key-secret: ""

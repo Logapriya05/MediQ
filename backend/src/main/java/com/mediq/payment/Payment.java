@@ -60,6 +60,9 @@ public class Payment {
     @Column(name = "refunded_at")
     private Instant refundedAt;
 
+    @Column(name = "reconcile_next_at")
+    private Instant reconcileNextAt;
+
     @Version
     private long version;
 
@@ -90,12 +93,18 @@ public class Payment {
         }
         this.status = target;
         this.updatedAt = now;
+        if (target.wasCaptured()) this.reconcileNextAt = null; // nothing left to find out
     }
 
     public void attachProviderOrder(String providerOrderId, Instant now) {
         this.providerOrderId = providerOrderId;
         transitionTo(PaymentStatus.PENDING, now);
+        this.reconcileNextAt = now.plus(PaymentReconciler.FIRST_CHECK);
     }
+
+    /** Null means the provider does not have to be asked again. */
+    public void scheduleReconciliation(Instant at) { this.reconcileNextAt = at; }
+    public Instant getReconcileNextAt() { return reconcileNextAt; }
 
     public void setProviderPaymentId(String providerPaymentId) { this.providerPaymentId = providerPaymentId; }
 

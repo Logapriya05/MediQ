@@ -66,6 +66,8 @@ public abstract class IntegrationTestBase {
                 TRUNCATE payment_webhook_events, payments, appointments, schedule_exceptions, doctor_schedules,
                          notifications, audit_events, doctor_profiles, patient_profiles, users RESTART IDENTITY CASCADE
                 """);
+        jdbc.execute("DELETE FROM booking_policy");
+        jdbc.execute("DELETE FROM specialties WHERE id > 6"); // keeps the six from V2
     }
 
     protected User patient(String email) {

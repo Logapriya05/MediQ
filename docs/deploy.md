@@ -51,13 +51,17 @@ Merges to `main` redeploy automatically once CI passes.
   would use up Neon's 100 hours before the month ends. The demo would then stop until the next month.
 * **No emails are sent.** Confirmations and reminders by email are switched off (`MEDIQ_MAIL_ENABLED=false`), because the
   demo has no mail server. In-app notifications work.
-* **Visitors share the demo.** Anyone with the demo password can log in as admin and see names that visitors registered with.
+* **Old data is deleted.** Once a day, and shortly after each start, a job applies [data-retention.md](data-retention.md),
+  for example messages after 90 days. To switch it off, set `MEDIQ_RETENTION_ENABLED=false` under `mediq-api` > **Environment**.
+* **Visitors share the demo.** Anyone with the demo password can log in as admin and see names and emails that visitors registered with,
+  change the booking rules, and disable the demo doctors and patients. Enable them again under **Users**.
   Do not enter real patient data.
 
 ## Stripe webhooks (optional)
 
 Payments work without this step, because the backend asks Stripe for the result when the patient comes back to the site.
-A webhook also covers a patient who pays and then closes the tab. Add an endpoint in the Stripe Dashboard (test mode) for
+If the patient pays and closes the tab, a background job finds the payment within minutes, but only while the backend is awake.
+A webhook wakes the backend, so the appointment is confirmed at once. To use one, add an endpoint in the Stripe Dashboard (test mode) for
 `https://<mediq-api address>/api/v1/payments/webhooks/stripe` with the events listed in the
 [README](../README.md#stripe-test-mode), and put its signing secret in `MEDIQ_STRIPE_WEBHOOK_SECRET` on Render.
 

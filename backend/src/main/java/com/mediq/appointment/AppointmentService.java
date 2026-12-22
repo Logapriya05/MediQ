@@ -5,7 +5,6 @@ import com.mediq.audit.AuditService;
 import com.mediq.auth.CurrentUser;
 import com.mediq.auth.UserRepository;
 import com.mediq.common.ApiException;
-import com.mediq.common.MediqProperties;
 import com.mediq.common.PageResponse;
 import com.mediq.doctor.DoctorProfile;
 import com.mediq.doctor.DoctorProfileRepository;
@@ -40,12 +39,12 @@ public class AppointmentService {
     private final AuditService audit;
     private final ApplicationEventPublisher events;
     private final EmailOutbox emails;
-    private final MediqProperties props;
+    private final BookingPolicyService policy;
     private final Clock clock;
 
     public AppointmentService(AppointmentRepository appointments, DoctorProfileRepository doctors, UserRepository users,
                               PaymentRepository payments, ScheduleService scheduleService, AuditService audit,
-                              ApplicationEventPublisher events, EmailOutbox emails, MediqProperties props, Clock clock) {
+                              ApplicationEventPublisher events, EmailOutbox emails, BookingPolicyService policy, Clock clock) {
         this.appointments = appointments;
         this.doctors = doctors;
         this.users = users;
@@ -54,7 +53,7 @@ public class AppointmentService {
         this.audit = audit;
         this.events = events;
         this.emails = emails;
-        this.props = props;
+        this.policy = policy;
         this.clock = clock;
     }
 
@@ -77,7 +76,7 @@ public class AppointmentService {
                 .orElseThrow(AppointmentService::slotUnavailable);
 
         Appointment appointment = new Appointment(users.getReferenceById(caller.id()), doctor, slot.start(), slot.end(),
-                blankToNull(req.reason()), now, now.plus(Duration.ofMinutes(props.booking().paymentHoldMinutes())));
+                blankToNull(req.reason()), now, now.plus(Duration.ofMinutes(policy.current().paymentHoldMinutes())));
         try {
             appointments.saveAndFlush(appointment); // flush now so a constraint violation surfaces here
         } catch (DataIntegrityViolationException e) {
@@ -126,7 +125,7 @@ public class AppointmentService {
         requireCanView(caller, a);
         if (caller.isPatient() && a.getStatus() == AppointmentStatus.CONFIRMED && withinCutoff(a, now)) {
             throw ApiException.conflict("CANCELLATION_WINDOW_CLOSED",
-                    "Appointments can be cancelled up to " + props.booking().cancellationCutoffHours() + " hours before start");
+                    "Appointments can be cancelled up to " + policy.current().cancellationCutoffHours() + " hours before start");
         }
         boolean wasConfirmed = a.getStatus() == AppointmentStatus.CONFIRMED;
         a.cancel(caller.id(), blankToNull(reason), now);
@@ -164,10 +163,11 @@ public class AppointmentService {
         if (withinCutoff(a, now)) {
             throw ApiException.conflict("RESCHEDULE_WINDOW_CLOSED", "Too close to the appointment start to reschedule");
         }
-        if (a.getRescheduleCount() >= props.booking().maxReschedules()) {
+        if (a.getRescheduleCount() >= policy.current().maxReschedules()) {
             throw ApiException.conflict("RESCHEDULE_LIMIT_REACHED", "This appointment was already rescheduled the maximum number of times");
         }
         DoctorProfile doctor = a.getDoctor();
+        if (!doctor.isListed()) throw slotUnavailable();
         appointments.lockDoctorCalendar(doctor.getUserId());
         TimeRange slot = scheduleService.findFreeSlotStartingAt(doctor, newStartAt, Optional.of(a.getId()))
                 .orElseThrow(AppointmentService::slotUnavailable);
@@ -248,7 +248,7 @@ public class AppointmentService {
     }
 
     private boolean withinCutoff(Appointment a, Instant now) {
-        return now.plus(Duration.ofHours(props.booking().cancellationCutoffHours())).isAfter(a.getStartAt());
+        return now.plus(Duration.ofHours(policy.current().cancellationCutoffHours())).isAfter(a.getStartAt());
     }
 
     private void notifyBoth(Appointment a, String type, String message) {

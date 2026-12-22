@@ -14,7 +14,10 @@ export default function SpecialityMenu() {
         {(data ?? []).map(s => (
           <Link to={`/doctors?specialty=${s.id}`} onClick={() => scrollTo(0, 0)} key={s.id}
                 className='flex flex-col items-center text-xs cursor-pointer flex-shrink-0 hover:translate-y-[-10px] transition-all duration-500'>
-            {specialtyIcons[s.name] && <img className='w-16 sm:w-24 mb-2' src={specialtyIcons[s.name]} alt='' />}
+            {specialtyIcons[s.name]
+              ? <img className='w-16 sm:w-24 mb-2' src={specialtyIcons[s.name]} alt='' />
+              // Specialties added by an admin have no drawing: show their first letter instead.
+              : <span aria-hidden className='w-16 h-16 sm:w-24 sm:h-24 mb-2 rounded-full bg-primary-soft text-primary-dark text-3xl flex items-center justify-center'>{s.name[0].toUpperCase()}</span>}
             <p>{s.name}</p>
           </Link>
         ))}

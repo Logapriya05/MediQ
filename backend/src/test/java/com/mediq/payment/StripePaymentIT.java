@@ -88,6 +88,7 @@ class StripePaymentIT extends IntegrationTestBase {
     @Autowired AppointmentService appointments;
     @Autowired PaymentService payments;
     @Autowired RefundService refunds;
+    @Autowired PaymentReconciler reconciler;
 
     User patient;
     AppointmentDto appointment;
@@ -205,6 +206,40 @@ class StripePaymentIT extends IntegrationTestBase {
         assertThat(calls.get(0).idempotencyKey()).isNotBlank().isEqualTo(calls.get(1).idempotencyKey());
     }
 
+    // --- The patient pays, closes the tab, and no webhook is set up ---
+
+    private void reconcileNow() {
+        jdbc.update("UPDATE payments SET reconcile_next_at = now() - interval '1 second' WHERE reconcile_next_at IS NOT NULL");
+        reconciler.checkDue();
+    }
+
+    @Test
+    void reconciliationConfirmsAPaymentNobodyReported() {
+        reconcileNow();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.PENDING_PAYMENT); // not paid yet, so ask again later
+        session = sessionJson("paid", 50000);
+        reconcileNow();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.CONFIRMED);
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.CAPTURED);
+        calls.clear();
+        reconcileNow();
+        assertThat(calls).isEmpty();
+    }
+
+    /** Possible for every Stripe payment: the session outlives the slot hold. */
+    @Test
+    void reconciliationRefundsAPaymentMadeAfterTheHoldExpired() {
+        jdbc.update("UPDATE appointments SET expires_at = now() - interval '1 minute'");
+        assertThat(appointments.expireStalePendingAppointments()).isEqualTo(1);
+        session = sessionJson("paid", 50000);
+        reconcileNow();
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+        refunds.processDue();
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.EXPIRED);
+        assertThat(calls).anySatisfy(c -> assertThat(c.form()).contains("payment_intent=pi_IT1", "amount=50000"));
+    }
+
     @Test
     void liveOrMissingKeysAreRefusedAtStartup() {
         assertThatThrownBy(() -> provider("sk_live_x")).hasMessageContaining("test mode key").hasMessageNotContaining("sk_live_x");
@@ -214,7 +249,7 @@ class StripePaymentIT extends IntegrationTestBase {
     private static StripePaymentProvider provider(String key) {
         var config = new MediqProperties.Payments.Stripe("http://localhost", key, "");
         return new StripePaymentProvider(new MediqProperties(null, null, null,
-                new MediqProperties.Payments("stripe", 1000, null, null, config), null, null, null),
+                new MediqProperties.Payments("stripe", 1000, 1000, null, null, config), null, null, null, null),
                 new ObjectMapper(), RestClient.builder(), Clock.systemUTC());
     }
 }

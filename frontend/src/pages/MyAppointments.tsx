@@ -5,7 +5,7 @@ import { api, errorMessage } from '../api'
 import { useApi } from '../useApi'
 import { useAuth } from '../auth'
 import { openRazorpay } from '../razorpay'
-import type { Appointment, Page, Payment, Slot } from '../types'
+import type { Appointment, BookingPolicy, Page, Payment, Slot } from '../types'
 import { fmtDateTime, fmtMoney, fmtTime } from '../format'
 import StatusBadge from '../components/StatusBadge'
 import Modal from '../components/Modal'
@@ -17,6 +17,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 export default function MyAppointments() {
   const { user } = useAuth()
   const list = useApi(() => api.get<Page<Appointment>>('/api/v1/appointments?size=50'), [])
+  const policy = useApi(() => api.get<BookingPolicy>('/api/v1/booking-policy'), []).data
   const [paying, setPaying] = useState<{ appt: Appointment; payment: Payment } | null>(null)
   const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
@@ -89,6 +90,12 @@ export default function MyAppointments() {
   return (
     <div>
       <p className='pb-3 mt-12 font-medium text-zinc-700 border-b'>My appointments</p>
+      {policy && list.data && list.data.content.length > 0 && (
+        <p className='text-xs text-zinc-500 mt-2'>
+          Pay within {policy.paymentHoldMinutes} minutes of booking to keep the slot. You can cancel{policy.maxReschedules > 0 && ' or reschedule'} until{' '}
+          {policy.cancellationCutoffHours === 0 ? 'the start' : `${policy.cancellationCutoffHours} hours before the start`}.
+        </p>
+      )}
       {list.data?.content.length === 0 && <div className='mt-6'><Empty>No appointments yet. Find a doctor and book a slot.</Empty></div>}
       {list.data?.content.map(a => {
         const active = a.status === 'PENDING_PAYMENT' || a.status === 'CONFIRMED'
@@ -113,7 +120,7 @@ export default function MyAppointments() {
             <div className='col-span-2 flex flex-col gap-2 justify-end text-sm text-center'>
               {a.status === 'PENDING_PAYMENT' &&
                 <button disabled={busyId === a.id} onClick={() => startPayment(a)} className='btn-primary sm:min-w-48'>Pay online</button>}
-              {active && a.rescheduleCount < 2 &&
+              {active && (!policy || a.rescheduleCount < policy.maxReschedules) &&
                 <button disabled={busyId === a.id} onClick={() => setRescheduling(a)} className='btn-outline sm:min-w-48'>Reschedule</button>}
               {active && <button disabled={busyId === a.id} onClick={() => cancel(a)} className='btn-danger sm:min-w-48'>Cancel appointment</button>}
             </div>

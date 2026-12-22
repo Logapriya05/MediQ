@@ -58,6 +58,13 @@ export interface DoctorAdminView {
   acceptingAppointments: boolean; imageUrl: string | null
 }
 
+export interface UserAdminView {
+  id: number; fullName: string; email: string; role: Role; status: 'ACTIVE' | 'DISABLED'
+  createdAt: string; disabledAt: string | null; erasedAt: string | null; upcomingAppointments: number
+}
+
+export interface BookingPolicy { paymentHoldMinutes: number; cancellationCutoffHours: number; maxReschedules: number }
+
 export interface AuditEvent { id: number; actorId: number | null; action: string; entityType: string; entityId: number | null; metadata: string | null; createdAt: string }
 
 export interface Dashboard {

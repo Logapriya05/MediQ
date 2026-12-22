@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mediq.common.MediqProperties;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -37,6 +39,7 @@ public class StripePaymentProvider implements PaymentProvider {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final RestClient http;
+    private final CircuitBreaker breaker = ProviderCircuitBreaker.create("stripe");
 
     public StripePaymentProvider(MediqProperties props, ObjectMapper mapper, RestClient.Builder builder, Clock clock) {
         this.config = props.payments().stripe();
@@ -176,9 +179,11 @@ public class StripePaymentProvider implements PaymentProvider {
             throw new PaymentProviderException("Stripe " + action + ": the API key is not configured", null);
         }
         try {
-            JsonNode body = request.get();
+            JsonNode body = breaker.executeSupplier(request);
             if (body == null) throw new PaymentProviderException("Stripe " + action + ": empty response", null);
             return body;
+        } catch (CallNotPermittedException e) {
+            throw new PaymentProviderException("Stripe " + action + ": not sent, because recent calls failed", e);
         } catch (RestClientResponseException e) {
             String reason;
             try {

@@ -21,6 +21,8 @@ const adminLinks: Link[] = [
   { to: '/admin', label: 'DASHBOARD' },
   { to: '/admin/doctors', label: 'DOCTORS' },
   { to: '/admin/appointments', label: 'APPOINTMENTS' },
+  { to: '/admin/users', label: 'USERS' },
+  { to: '/admin/settings', label: 'SETTINGS' },
   { to: '/admin/audit', label: 'AUDIT LOG' },
   { to: '/admin/system', label: 'SYSTEM' },
 ]

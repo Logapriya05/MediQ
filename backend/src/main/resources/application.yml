@@ -36,7 +36,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 3 # expiry, refunds and email each get a thread, so a slow mail server cannot delay the others
+        size: 4 # expiry, refunds, reconciliation and email each get a thread, so a slow provider or mail server delays only its own job
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -72,6 +72,7 @@ mediq:
   cors:
     allowed-origins: ${MEDIQ_CORS_ORIGINS:http://localhost:${MEDIQ_DEV_PORT:5173}}
   booking:
+    # The first three are defaults: an admin can change them in the app, and saved values win.
     payment-hold-minutes: ${MEDIQ_PAYMENT_HOLD_MINUTES:15}
     cancellation-cutoff-hours: ${MEDIQ_CANCEL_CUTOFF_HOURS:2}
     max-reschedules: 2
@@ -81,6 +82,7 @@ mediq:
     # "fake" (offline test checkout), "stripe" or "razorpay" (both need test mode keys)
     provider: ${MEDIQ_PAYMENT_PROVIDER:fake}
     refund-sweep-ms: 10000
+    reconcile-sweep-ms: 60000
     razorpay:
       base-url: https://api.razorpay.com
       key-id: ${MEDIQ_RAZORPAY_KEY_ID:}
@@ -102,6 +104,13 @@ mediq:
     app-url: ${MEDIQ_APP_URL:http://localhost:${MEDIQ_DEV_PORT:5173}} # base of the links inside emails
     reminder-hours: ${MEDIQ_REMINDER_HOURS:24,2}
     sweep-ms: 10000
+  retention: # what is deleted and why: docs/data-retention.md. No period may be shorter than 30 days.
+    enabled: ${MEDIQ_RETENTION_ENABLED:true}
+    sweep-ms: 86400000
+    health-notes-days: 365
+    messages-days: 90
+    audit-days: 730
+    disabled-patients-days: 180
   seed:
     enabled: ${MEDIQ_SEED_DEMO_DATA:false}
     demo-password: ${MEDIQ_DEMO_PASSWORD:Demo@12345}

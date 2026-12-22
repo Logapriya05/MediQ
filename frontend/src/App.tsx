@@ -22,6 +22,8 @@ import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminDoctors from './pages/admin/AdminDoctors'
 import AdminAppointments from './pages/admin/AdminAppointments'
 import AdminAudit from './pages/admin/AdminAudit'
+import AdminUsers from './pages/admin/AdminUsers'
+import AdminSettings from './pages/admin/AdminSettings'
 import AdminSystem from './pages/admin/AdminSystem'
 import { useAuth } from './auth'
 
@@ -49,6 +51,8 @@ export default function App() {
         <Route path='/admin' element={<RequireRole role='ADMIN'><AdminDashboard /></RequireRole>} />
         <Route path='/admin/doctors' element={<RequireRole role='ADMIN'><AdminDoctors /></RequireRole>} />
         <Route path='/admin/appointments' element={<RequireRole role='ADMIN'><AdminAppointments /></RequireRole>} />
+        <Route path='/admin/users' element={<RequireRole role='ADMIN'><AdminUsers /></RequireRole>} />
+        <Route path='/admin/settings' element={<RequireRole role='ADMIN'><AdminSettings /></RequireRole>} />
         <Route path='/admin/audit' element={<RequireRole role='ADMIN'><AdminAudit /></RequireRole>} />
         <Route path='/admin/system' element={<RequireRole role='ADMIN'><AdminSystem /></RequireRole>} />
         <Route path='*' element={<p className='py-20 text-center text-zinc-500'>Page not found.</p>} />

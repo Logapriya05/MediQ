@@ -1,6 +1,8 @@
 package com.mediq.notification;
 
 import com.mediq.appointment.Appointment;
+import com.mediq.appointment.BookingPolicy;
+import com.mediq.appointment.BookingPolicyService;
 import com.mediq.auth.User;
 import com.mediq.common.MediqProperties;
 import com.mediq.doctor.DoctorProfile;
@@ -28,14 +30,17 @@ public class EmailTemplates {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE, d MMM yyyy 'at' h:mm a z", Locale.ENGLISH);
 
     private final MediqProperties props;
+    private final BookingPolicyService policies;
     private final Clock clock;
 
-    public EmailTemplates(MediqProperties props, Clock clock) {
+    public EmailTemplates(MediqProperties props, BookingPolicyService policies, Clock clock) {
         this.props = props;
+        this.policies = policies;
         this.clock = clock;
     }
 
     Email render(EmailType type, Appointment a, User recipient, boolean paid) {
+        BookingPolicy policy = policies.current();
         DoctorProfile doctor = a.getDoctor();
         boolean toPatient = recipient.getId().equals(a.getPatient().getId());
         String when = WHEN.withZone(ZoneId.of(doctor.getTimezone())).format(a.getStartAt());
@@ -57,10 +62,10 @@ public class EmailTemplates {
         });
         if (type == EmailType.APPOINTMENT_CANCELLED) {
             if (toPatient && paid) lines.add("Your payment will be refunded in full to the original payment method.");
-        } else if (toPatient && clock.instant().plus(Duration.ofHours(props.booking().cancellationCutoffHours()))
+        } else if (toPatient && clock.instant().plus(Duration.ofHours(policy.cancellationCutoffHours()))
                 .isBefore(a.getStartAt())) {
-            boolean canMove = a.getRescheduleCount() < props.booking().maxReschedules();
-            lines.add("You can cancel " + (canMove ? "or reschedule " : "") + "online until " + props.booking().cancellationCutoffHours()
+            boolean canMove = a.getRescheduleCount() < policy.maxReschedules();
+            lines.add("You can cancel " + (canMove ? "or reschedule " : "") + "online until " + policy.cancellationCutoffHours()
                     + " hours before the start.");
         }
 

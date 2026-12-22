@@ -11,7 +11,8 @@ React + TypeScript (Vite)  ──/api──▶  Spring Boot 3 (one deployable, m
                                        ├─ payment       provider adapter, orders, webhooks, state machine
                                        ├─ notification  in-app notifications (after commit), email outbox + reminders
                                        ├─ audit         append-only audit events
-                                       ├─ admin         approval, dashboards, audit views
+                                       ├─ admin         approval, users, specialties, dashboards, audit views
+                                       ├─ retention     daily deletion of old personal data
                                        └─ monitoring    request log, traffic statistics, job health, system page
                                               │
                                               ▼
@@ -59,6 +60,18 @@ If a webhook is late or cannot reach the server, the browser calls `POST /appoin
 closes. It sends no payment data: the backend asks the provider's API which payments the order has and runs the same
 checks as for a webhook.
 
+### Reconciliation
+
+`PaymentReconciler` covers the case where the webhook is lost and the browser never comes back. It runs every minute and asks
+the provider about each order that is not known to be paid: every 2 minutes while the slot is held, then at growing
+intervals until the order is 24 hours old. A capture it finds goes through the same checks as a webhook, so it confirms
+the appointment, or is refunded if the hold has expired. "The provider did not answer" is never treated as "not paid":
+such an order is asked about again, for up to 7 days, and then left to a person (`PAYMENT_RECONCILIATION_GAVE_UP`).
+
+Calls to Stripe and Razorpay have timeouts (10 s to connect, 20 s to answer) and one Resilience4j circuit breaker per provider: when half of the
+last 10 calls failed, further calls fail at once for 30 seconds instead of each holding a thread. Refused requests (4xx)
+do not count.
+
 ### Refunds
 
 ```text
@@ -102,7 +115,7 @@ request ──▶ RequestLogFilter: request id → MDC and X-Request-Id
   interval plus 10 minutes: `/actuator/health` turns `DOWN`.
 * `GET /admin/system` combines both with Micrometer meters, queue sizes and the audit log. While the database is down it
   leaves out the parts that
-  need it and still answers (after 30 s, the connection timeout). Opening the page needs the database, because the
+  need it and still answers (after up to a minute: two connection timeouts of 30 s). Opening the page needs the database, because the
   frontend loads the user first; a page that is already open can be refreshed.
 
 ## State machines
@@ -114,7 +127,7 @@ Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 
 ## Security model
 
-* Stateless JWT (HS256, 2 h). Roles in the token; user id from `sub`.
+* Stateless JWT (HS256, 2 h). Roles in the token; user id from `sub`. Each request checks that the account is still active.
 * URL rules: `/admin/**` ADMIN, `/doctor/**` DOCTOR, booking endpoints PATIENT (`@PreAuthorize`).
 * Ownership in services: non-owners get 404. Doctor endpoints never take a doctor id from the client.
 * Webhook endpoint is public but requires a valid provider signature.
@@ -126,7 +139,7 @@ Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 
 Tables (Flyway `V1__core_schema.sql`, `V2__reference_specialties.sql`): `users`, `patient_profiles`,
 `specialties`, `doctor_profiles`, `doctor_schedules`, `schedule_exceptions`, `appointments`, `payments`,
-`payment_webhook_events`, `notifications`, `email_messages` (V4), `audit_events`.
+`payment_webhook_events`, `notifications`, `email_messages` (V4), `booking_policy` (V5, at most one row), `audit_events`.
 
 Important constraints and indexes: unique `lower(email)`; exclusion constraint on appointments; unique
 `(provider, provider_event_id)`; unique provider order/payment ids; unique `(appointment_id, idempotency_key)`;

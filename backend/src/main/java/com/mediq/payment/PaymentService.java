@@ -17,7 +17,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -120,20 +119,23 @@ public class PaymentService {
     public PaymentDto syncWithProvider(CurrentUser caller, Long appointmentId) {
         PaymentDto payment = latestForAppointment(caller, appointmentId);
         if (payment.providerOrderId() == null || payment.status().wasCaptured()) return payment;
-        PaymentProvider provider = provider(payment.provider());
-        List<ProviderEvent> found;
         try {
-            found = provider.fetchPayments(payment.providerOrderId());
+            applyCaptures(payment.provider(), payment.providerOrderId());
         } catch (PaymentProviderException e) {
             throw providerUnavailable(e);
         }
-        for (ProviderEvent event : found) {
+        return latestForAppointment(caller, appointmentId);
+    }
+
+    /** Network call, so never inside a transaction. Also used by PaymentReconciler. */
+    void applyCaptures(String providerName, String orderId) {
+        PaymentProvider provider = provider(providerName);
+        for (ProviderEvent event : provider.fetchPayments(orderId)) {
             // Failed attempts are left alone: the patient may still be retrying on the same order.
-            if (event.kind() == EventKind.CAPTURED && payment.providerOrderId().equals(event.orderId())) {
+            if (event.kind() == EventKind.CAPTURED && orderId.equals(event.orderId())) {
                 recordAndApply(provider, event);
             }
         }
-        return latestForAppointment(caller, appointmentId);
     }
 
     /**
