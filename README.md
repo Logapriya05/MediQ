@@ -19,7 +19,7 @@ explicit state machines, and payments are confirmed **only** by what the provide
 | Database | PostgreSQL 16, Flyway migrations (`ddl-auto=validate`) |
 | Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
 | Tests | JUnit 5, Spring Boot Test, MockMvc, Testcontainers (real PostgreSQL) |
-| Dev/CI | Docker Compose (Postgres by default; app containers behind a profile), GitHub Actions |
+| Dev/CI | Docker Compose (Postgres and Mailpit by default; app containers behind a profile), GitHub Actions |
 
 Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment`, `payment`, `notification`,
 `audit`, `admin`). See [docs/architecture.md](docs/architecture.md).
@@ -37,6 +37,9 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
   A late "captured" event for a cancelled/expired appointment never revives it; the payment is refunded instead.
 * **Refunds** run in a background worker with idempotency keys, exponential backoff and an admin retry, so a slow
   provider never blocks a cancellation and a retry never refunds twice.
+* **Emails** (confirmation, reschedule, cancellation, and reminders 24 h and 2 h before) go through a transactional
+  outbox: the row commits together with the appointment change and a worker sends it with retries, so a mail outage
+  never affects a booking. Moving or cancelling an appointment drops its queued reminders.
 * **Ownership:** patients see only their appointments, doctors only theirs, and a doctor's schedule is always
   the caller's own (the id comes from the JWT, never from the URL). Non-owners get 404, not 403.
 * **Time zones:** weekly hours are stored in the doctor's local time; every slot is converted to a UTC instant
@@ -47,7 +50,7 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
 Prerequisites: JDK 21, Node 20+, Docker Desktop. Maven is not needed: the repo has a wrapper (`mvnw`).
 
 ```powershell
-# 1. Settings + PostgreSQL (from the repo root)
+# 1. Settings + PostgreSQL + mail catcher (from the repo root)
 copy .env.example .env          # macOS/Linux: cp .env.example .env
 docker compose up -d
 
@@ -63,7 +66,7 @@ npm run dev
 #   -> http://localhost:5173
 ```
 
-**Port already in use?** Change `MEDIQ_DB_PORT`, `MEDIQ_SERVER_PORT`, `MEDIQ_DEV_PORT` or `MEDIQ_WEB_PORT` in `.env`.
+**Port already in use?** Change `MEDIQ_DB_PORT`, `MEDIQ_SERVER_PORT`, `MEDIQ_DEV_PORT` or `MEDIQ_WEB_PORT`, `MEDIQ_MAILPIT_SMTP_PORT` or `MEDIQ_MAILPIT_UI_PORT` in `.env`.
 Docker Compose, the backend, the tests and the Vite proxy all read that one file.
 
 Stop: `Ctrl+C` in the backend/frontend terminals, then `docker compose down` (add `-v` to also delete the data).
@@ -85,6 +88,17 @@ Password for all: `Demo@12345` (from `MEDIQ_DEMO_PASSWORD`).
 Demo flow: log in as a patient, open a doctor, pick a slot, **Book**, then **Pay online** → **Pay (test success)**.
 The test checkout asks the backend to send a *signed* webhook through the real webhook code path; the page then
 polls until the backend confirms.
+
+### Emails
+
+`docker compose up -d` also starts [Mailpit](https://mailpit.axllent.org), a local inbox that catches everything MediQ
+sends: open http://localhost:8025. Nothing leaves your machine. To see a reminder without waiting a day, set
+`MEDIQ_REMINDER_HOURS` so that one falls due in a few minutes, restart the backend and book a slot.
+
+To send real emails, fill in the `MEDIQ_MAIL_*` SMTP settings in `.env` (see `.env.example`). Use your own address for
+test accounts then: the seeded `*@mediq.demo` addresses do not exist and would bounce.
+
+![Reminder email in Mailpit](docs/screenshots/reminder_email.png)
 
 ### Razorpay Test Mode
 
@@ -109,7 +123,7 @@ Free hosting on Render and Neon, set up by [render.yaml](render.yaml). Steps: [d
 
 ```bash
 cd backend
-./mvnw test     # 51 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
+./mvnw test     # 68 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
 npm run build   # TypeScript type-check + production build
 ```
@@ -149,7 +163,8 @@ Full examples: [docs/api-examples.md](docs/api-examples.md).
 
 See [.env.example](.env.example). Key ones: `MEDIQ_DB_URL`, `MEDIQ_DB_USER`, `MEDIQ_DB_PASSWORD`,
 `MEDIQ_JWT_SECRET` (32+ chars), `MEDIQ_FAKE_WEBHOOK_SECRET`, `MEDIQ_FAKE_SIMULATOR_ENABLED` (`true` only for
-local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`.
+local dev and the fake-payment demo), `MEDIQ_PAYMENT_PROVIDER`, `MEDIQ_RAZORPAY_*`, `MEDIQ_SEED_DEMO_DATA`, `MEDIQ_PAYMENT_HOLD_MINUTES`, `MEDIQ_CANCEL_CUTOFF_HOURS`, `MEDIQ_CORS_ORIGINS`,
+`MEDIQ_MAIL_*`, `MEDIQ_REMINDER_HOURS`, `MEDIQ_APP_URL` (links in emails).
 
 ## Screenshots
 

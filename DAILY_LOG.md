@@ -45,3 +45,11 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 * 51 backend tests pass.
 * Free demo deployment prepared (`render.yaml`, docs/deploy.md). Tested in a container with the free plan's limits
   (512 MB, 0.1 CPU): starts in about 70 s, uses about 225 MB, booking and test payment work. **Not yet deployed.**
+
+## 2026-12-21 — Appointment emails and reminders
+
+* Email outbox (V4 migration), confirmation, reschedule and cancellation emails to patient and doctor, reminders to the
+  patient 24 h and 2 h before. Mailpit added to Docker Compose; SMTP settings in `.env`.
+* The patient reschedule flow already existed; added the integration tests it was missing.
+* 68 backend tests and the frontend build pass. Checked in the running app: book, pay, reschedule, reminder, cancel, with
+  every email arriving in Mailpit. **Not tested:** a real SMTP provider.

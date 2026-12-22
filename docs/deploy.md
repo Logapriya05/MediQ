@@ -44,6 +44,8 @@ Merges to `main` redeploy automatically once CI passes.
   Open the link a few minutes before showing it to someone.
 * **Do not add an uptime pinger.** While the backend is awake its background jobs keep the database awake too, and that
   would use up Neon's 100 hours before the month ends. The demo would then stop until the next month.
+* **No emails are sent.** Confirmations and reminders by email are switched off (`MEDIQ_MAIL_ENABLED=false`), because the
+  demo has no mail server. In-app notifications work.
 * **Visitors share the demo.** Anyone with the demo password can log in as admin and see names that visitors registered with.
   Do not enter real patient data.
 

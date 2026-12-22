@@ -26,6 +26,9 @@ services:
         value: fake
       - key: MEDIQ_FAKE_SIMULATOR_ENABLED
         value: "true"
+      # No mail server in the free demo: in-app notifications work, emails are switched off.
+      - key: MEDIQ_MAIL_ENABLED
+        value: "false"
       # The * covers the suffix Render adds when the name mediq-web is already taken.
       - key: MEDIQ_CORS_ORIGINS
         value: https://mediq-web*.onrender.com

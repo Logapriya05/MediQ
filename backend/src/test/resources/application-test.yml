@@ -14,5 +14,9 @@ mediq:
       key-id: ""
       key-secret: ""
       webhook-secret: ""
+  mail:
+    enabled: true
+    reminder-hours: 24,2
+    sweep-ms: 3600000
   booking:
     expiry-sweep-ms: 3600000

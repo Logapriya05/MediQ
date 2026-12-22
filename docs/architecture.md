@@ -9,7 +9,7 @@ React + TypeScript (Vite)  ──/api──▶  Spring Boot 3 (one deployable, m
                                        ├─ schedule      weekly rules, exceptions, slot generation
                                        ├─ appointment   booking, cancel, reschedule, expiry job, state machine
                                        ├─ payment       provider adapter, orders, webhooks, state machine
-                                       ├─ notification  in-app notifications (after commit)
+                                       ├─ notification  in-app notifications (after commit), email outbox + reminders
                                        ├─ audit         append-only audit events
                                        └─ admin         approval, dashboards, audit views
                                               │
@@ -69,6 +69,18 @@ RefundService (10 s) ──▶ [tx: claim row for 2 min] ─▶ [no tx: provider
 Errors are retried with the same idempotency key and exponential backoff. After 8 attempts, or when the provider reports
 a definitive failure, the payment becomes `REFUND_FAILED` and an admin can retry it with a new key.
 
+### Emails and reminders
+
+```text
+confirm / reschedule / cancel ──▶ [same tx: INSERT email_messages; mark queued emails for the old time SKIPPED]
+EmailSender (10 s) ──▶ [tx: claim row for 2 min, read appointment, render] ─▶ [no tx: SMTP] ─▶ [tx: SENT or retry]
+```
+
+A reminder is an outbox row whose `send_after` is `start_at` minus the lead time (`MEDIQ_REMINDER_HOURS`). Leads that have
+already passed at confirmation are left out. Before sending, the worker checks that the appointment is still confirmed and
+has not started, and after downtime sends only the closest due reminder. Failures back off for about an hour (8 attempts).
+Emails leave out the visit reason and the specialty.
+
 ### Expiry
 
 `AppointmentExpiryJob` runs every 60 s, finds `PENDING_PAYMENT` rows past `expires_at`, locks each, re-checks
@@ -95,7 +107,7 @@ Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 
 Tables (Flyway `V1__core_schema.sql`, `V2__reference_specialties.sql`): `users`, `patient_profiles`,
 `specialties`, `doctor_profiles`, `doctor_schedules`, `schedule_exceptions`, `appointments`, `payments`,
-`payment_webhook_events`, `notifications`, `audit_events`.
+`payment_webhook_events`, `notifications`, `email_messages` (V4), `audit_events`.
 
 Important constraints and indexes: unique `lower(email)`; exclusion constraint on appointments; unique
 `(provider, provider_event_id)`; unique provider order/payment ids; unique `(appointment_id, idempotency_key)`;
