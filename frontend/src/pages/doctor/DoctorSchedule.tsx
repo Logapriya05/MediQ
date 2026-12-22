@@ -3,7 +3,7 @@ import { toast } from 'react-toastify'
 import { api, errorMessage } from '../../api'
 import { useApi } from '../../useApi'
 import type { ScheduleExceptionDto, ScheduleRule, WeeklySchedule } from '../../types'
-import { WEEKDAYS, fmtDateTime } from '../../format'
+import { WEEKDAYS, fmtDateTime, zonedTimeToIso } from '../../format'
 import { ErrorBox, Loading } from '../../components/States'
 import PendingApprovalNotice from './PendingApprovalNotice'
 
@@ -31,9 +31,9 @@ export default function DoctorSchedule() {
   const addException = async () => {
     if (!exc.start || !exc.end) { toast.warn('Choose start and end'); return }
     try {
-      // datetime-local values are in the browser's zone; convert to UTC instants for the API.
+      // Read as the doctor's time zone, like the weekly hours, whatever zone this computer is set to.
       await api.post('/api/v1/doctor/schedule-exceptions', {
-        startAt: new Date(exc.start).toISOString(), endAt: new Date(exc.end).toISOString(), type: exc.type, reason: exc.reason || undefined })
+        startAt: zonedTimeToIso(exc.start, tz), endAt: zonedTimeToIso(exc.end, tz), type: exc.type, reason: exc.reason || undefined })
       toast.success('Time blocked'); setExc({ start: '', end: '', type: 'LEAVE', reason: '' }); exceptions.reload()
     } catch (e) { toast.error(errorMessage(e)) }
   }

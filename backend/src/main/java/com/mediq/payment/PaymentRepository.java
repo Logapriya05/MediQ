@@ -36,6 +36,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             and (p.refundNextAttemptAt is null or p.refundNextAttemptAt <= :now) order by p.id""")
     List<Long> findDueRefundIds(Instant now, Limit limit);
 
+    @Query("select p.id from Payment p where p.reconcileNextAt <= :now order by p.reconcileNextAt, p.id")
+    List<Long> findDueReconciliationIds(Instant now, Limit limit);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Payment p where p.appointmentId = :appointmentId order by p.createdAt desc")
     List<Payment> findByAppointmentIdForUpdate(Long appointmentId);

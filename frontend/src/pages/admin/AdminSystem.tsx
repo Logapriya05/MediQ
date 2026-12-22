@@ -9,6 +9,8 @@ const COMPONENTS: [string, string][] = [['db', 'Database'], ['backgroundJobs', '
 const JOBS: Record<string, string> = {
   'AppointmentExpiryJob.sweep': 'Release unpaid slots',
   'RefundService.processDue': 'Send refunds',
+  'PaymentReconciler.checkDue': 'Re-check unconfirmed payments',
+  'RetentionJob.apply': 'Delete old personal data',
   'EmailSender.sendDue': 'Send emails and reminders',
   'RateLimiter.removeExpired': 'Clean up rate limits',
 }

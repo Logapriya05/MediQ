@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -54,6 +55,25 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Long> findExpiredPendingIds(Instant now);
 
     long countByStatus(AppointmentStatus status);
+
+    interface UserCount {
+        Long getUserId();
+        long getTotal();
+    }
+
+    @Query("""
+            select a.patient.id as userId, count(a) as total from Appointment a
+            where a.patient.id in :userIds and a.startAt > :now
+              and a.status in (com.mediq.appointment.AppointmentStatus.PENDING_PAYMENT, com.mediq.appointment.AppointmentStatus.CONFIRMED)
+            group by a.patient.id""")
+    List<UserCount> countUpcomingByPatient(Collection<Long> userIds, Instant now);
+
+    @Query("""
+            select a.doctor.userId as userId, count(a) as total from Appointment a
+            where a.doctor.userId in :userIds and a.startAt > :now
+              and a.status in (com.mediq.appointment.AppointmentStatus.PENDING_PAYMENT, com.mediq.appointment.AppointmentStatus.CONFIRMED)
+            group by a.doctor.userId""")
+    List<UserCount> countUpcomingByDoctor(Collection<Long> userIds, Instant now);
 
     long countByDoctorUserIdAndStatus(Long doctorId, AppointmentStatus status);
 

@@ -104,3 +104,36 @@
   hosting); reading everything from Micrometer (it has totals since the start, no history).
 * **Consequences:** numbers are per instance and a restart clears them, except business activity, which comes from the
   audit log. The page refreshes only on request, because an open tab that polls would keep the free demo awake.
+
+## ADR-016 Reconciliation by polling, with a circuit breaker around provider calls
+* **Context:** a payment stays unknown if the webhook is lost and the browser is closed.
+* **Decision:** `PaymentReconciler` polls the provider for unpaid orders and feeds what it finds into the webhook code path.
+  Razorpay calls go through a Resilience4j circuit breaker (core module only).
+* **Alternatives:** Resilience4j retries (the workers already retry with backoff, and retrying inside a user's request only makes
+  it slower); extending the hold until the provider answers (an outage would block doctors' calendars).
+* **Consequences:** an unpaid order costs about 20 API calls. Money that arrives after the hold expired is refunded, not
+  used to revive the appointment (ADR-003).
+
+## ADR-017 Booking rules in the database, with the configuration as default
+* **Decision:** hold time, change cut-off and reschedule limit are one `booking_policy` row, read for each use.
+* **Alternatives:** environment variables only (a restart for each change); caching (instances could disagree for a while).
+* **Consequences:** changes apply at once to existing appointments too, except the payment deadline, which is stored
+  with each appointment. Once saved, the environment variables no longer have an effect.
+
+## ADR-018 Disabling a user takes effect on the next request and cancels nothing
+* **Context:** tokens are valid for 2 hours, too long for a blocked account.
+* **Decision:** every authenticated request checks the account status in the database (one primary-key lookup). If the
+  database is down the check passes, because only the admin system page works then. Appointments stay booked. Admin accounts cannot
+  be disabled.
+* **Alternatives:** wait for the token to expire; a revocation list (another store to keep in step); cancelling
+  appointments automatically (refunds cannot be undone, disabling can).
+
+## ADR-019 Retention job with erasure instead of deleting rows
+* **Decision:** a daily job applies docs/data-retention.md. A long-disabled patient's row is overwritten, not deleted,
+  because appointments and payments refer to it.
+* **Consequences:** history and totals stay correct without identifying the person. The periods were chosen for a demo.
+
+## ADR-020 Frontend tests drive the whole app against a scripted `fetch`
+* **Decision:** Vitest, Testing Library and jsdom. Tests open a URL, click as a user would, and check what is shown and sent.
+* **Alternatives:** testing components alone (misses routing and sign-in); Playwright against the real stack (closest to
+  reality, but CI would have to start the database, backend and browser).

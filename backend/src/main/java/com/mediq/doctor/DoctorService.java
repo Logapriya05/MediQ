@@ -37,11 +37,11 @@ public class DoctorService {
         return PageResponse.of(doctors.search(specialtyId, weekday, PageRequest.of(page, size)).map(DoctorSummary::from));
     }
 
-    /** Public detail: unapproved doctors are invisible (404, not 403, to avoid leaking existence). */
+    /** Public detail: unapproved and disabled doctors are invisible (404, not 403, to avoid leaking existence). */
     @Transactional(readOnly = true)
     public DoctorDetail publicDetail(Long doctorId) {
         DoctorProfile d = doctors.findWithDetails(doctorId)
-                .filter(p -> p.getApprovalStatus() == ApprovalStatus.APPROVED)
+                .filter(DoctorProfile::isListed)
                 .orElseThrow(() -> ApiException.notFound("Doctor"));
         return DoctorDetail.from(d);
     }

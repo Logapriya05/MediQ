@@ -12,6 +12,9 @@ const styles: Record<string, string> = {
   REFUND_PENDING: 'bg-sky-50 text-sky-700 border-sky-200',
   REFUND_FAILED: 'bg-red-50 text-red-600 border-red-200',
   REFUNDED: 'bg-zinc-100 text-zinc-600 border-zinc-200',
+  ACTIVE: 'bg-primary-light text-primary-dark border-primary-border',
+  DISABLED: 'bg-red-50 text-red-600 border-red-200',
+  ERASED: 'bg-zinc-100 text-zinc-600 border-zinc-200',
   APPROVED: 'bg-primary-light text-primary-dark border-primary-border',
   REJECTED: 'bg-red-50 text-red-600 border-red-200',
 }

@@ -39,6 +39,7 @@ class RazorpayPaymentIT extends IntegrationTestBase {
     private static volatile int refundHttpStatus;
     private static volatile String refundStatus;
     private static volatile String orderPayments;
+    private static volatile int ordersHttpStatus;
     private static final HttpServer stub = startStub();
 
     private static HttpServer startStub() {
@@ -54,6 +55,7 @@ class RazorpayPaymentIT extends IntegrationTestBase {
                 if (path.equals("/v1/orders")) {
                     body = "{\"id\":\"" + ORDER + "\",\"status\":\"created\"}";
                 } else if (path.endsWith("/payments")) {
+                    code = ordersHttpStatus;
                     body = orderPayments;
                 } else { // POST /v1/payments/{id}/refund and GET /v1/refunds/{id}
                     code = refundHttpStatus;
@@ -89,6 +91,7 @@ class RazorpayPaymentIT extends IntegrationTestBase {
     @Autowired AppointmentService appointments;
     @Autowired PaymentService payments;
     @Autowired RefundService refunds;
+    @Autowired PaymentReconciler reconciler;
 
     User patient;
     AppointmentDto appointment;
@@ -100,6 +103,7 @@ class RazorpayPaymentIT extends IntegrationTestBase {
         refundHttpStatus = 200;
         refundStatus = "processed";
         orderPayments = "{\"items\":[]}";
+        ordersHttpStatus = 200;
         User doctor = doctor("doc@test");
         patient = patient("p@test");
         appointment = appointments.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(11, 0), null));
@@ -276,5 +280,82 @@ class RazorpayPaymentIT extends IntegrationTestBase {
         refunds.processDue();
         assertThat(paymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
         assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+    }
+
+    // --- Reconciliation: the webhook never arrives and the browser never comes back ---
+
+    private void reconcileNow() {
+        jdbc.update("UPDATE payments SET reconcile_next_at = now() - interval '1 second' WHERE reconcile_next_at IS NOT NULL");
+        reconciler.checkDue();
+    }
+
+    private void orderIsOld(String age) { jdbc.update("UPDATE payments SET created_at = now() - ?::interval", age); }
+
+    private Double minutesToNextCheck() {
+        return jdbc.queryForObject("SELECT extract(epoch FROM reconcile_next_at - now()) / 60 FROM payments", Double.class);
+    }
+
+    private long lookups() { return calls.stream().filter(c -> c.path().equals("/v1/orders/" + ORDER + "/payments")).count(); }
+
+    @Test
+    void reconciliationConfirmsAPaymentWhoseWebhookWasLost() throws Exception {
+        orderPayments = "{\"items\":[" + paymentEntity("captured", 50000) + "]}";
+        reconciler.checkDue();
+        assertThat(lookups()).isZero(); // the first check waits, so a normal webhook usually makes it unnecessary
+        reconcileNow();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.CONFIRMED);
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.CAPTURED);
+        reconcileNow();
+        assertThat(lookups()).isEqualTo(1);
+        assertThat(send("evt_after_reconcile", paymentEvent("payment.captured", 50000))).contains("IGNORED");
+    }
+
+    @Test
+    void reconciliationRefundsMoneyThatArrivedAfterTheHoldExpired() {
+        jdbc.update("UPDATE appointments SET expires_at = now() - interval '1 minute'");
+        assertThat(appointments.expireStalePendingAppointments()).isEqualTo(1);
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.FAILED);
+
+        orderPayments = "{\"items\":[" + paymentEntity("captured", 50000) + "]}";
+        reconcileNow();
+        refunds.processDue();
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.EXPIRED);
+    }
+
+    @Test
+    void reconciliationChecksOftenDuringTheHoldThenLessAndStopsAfterADay() {
+        orderIsOld("10 minutes");
+        reconcileNow();
+        assertThat(minutesToNextCheck()).isBetween(1.5, 2.1);
+
+        appointments.cancel(as(patient), appointment.id(), null);
+        orderIsOld("60 minutes");
+        reconcileNow();
+        assertThat(minutesToNextCheck()).isBetween(29.0, 31.0);
+
+        orderIsOld("25 hours");
+        reconcileNow();
+        assertThat(minutesToNextCheck()).isNull();
+    }
+
+    @Test
+    void anUnansweredCheckIsNotTakenAsUnpaid() {
+        orderIsOld("25 hours");
+        ordersHttpStatus = 400;
+        reconcileNow();
+        assertThat(minutesToNextCheck()).isNotNull();
+
+        orderIsOld("8 days");
+        reconcileNow();
+        assertThat(minutesToNextCheck()).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE action = 'PAYMENT_RECONCILIATION_GAVE_UP'", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void aRefundedPaymentDoesNotConfirmTheAppointment() {
+        orderPayments = "{\"items\":[" + paymentEntity("refunded", 50000) + "]}";
+        reconcileNow();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.PENDING_PAYMENT);
     }
 }

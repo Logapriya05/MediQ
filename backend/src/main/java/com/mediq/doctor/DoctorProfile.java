@@ -73,10 +73,13 @@ public class DoctorProfile {
         this.timezone = timezone;
     }
 
-    /** Bookable = approved by an admin AND currently accepting appointments. */
-    public boolean isBookable() {
-        return approvalStatus == ApprovalStatus.APPROVED && acceptingAppointments;
+    /** Patients can see this doctor: approved by an admin AND the account is not disabled. */
+    public boolean isListed() {
+        return approvalStatus == ApprovalStatus.APPROVED && user.isActive();
     }
+
+    /** Bookable = listed AND currently accepting appointments. */
+    public boolean isBookable() { return isListed() && acceptingAppointments; }
 
     public ZoneId zoneId() { return ZoneId.of(timezone); }
 

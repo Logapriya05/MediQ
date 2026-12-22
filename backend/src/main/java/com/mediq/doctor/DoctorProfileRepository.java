@@ -10,11 +10,12 @@ import java.util.Optional;
 
 public interface DoctorProfileRepository extends JpaRepository<DoctorProfile, Long> {
 
-    /** Public discovery: approved doctors only, optional specialty and weekday filters. */
+    /** Public discovery: approved doctors with an active account, optional specialty and weekday filters. */
     @EntityGraph(attributePaths = {"user", "specialty"})
     @Query("""
             select d from DoctorProfile d
             where d.approvalStatus = com.mediq.doctor.ApprovalStatus.APPROVED
+              and d.user.status = com.mediq.auth.User$Status.ACTIVE
               and (:specialtyId is null or d.specialty.id = :specialtyId)
               and (:weekday is null or exists (
                     select 1 from DoctorSchedule s where s.doctorId = d.userId and s.weekday = :weekday))

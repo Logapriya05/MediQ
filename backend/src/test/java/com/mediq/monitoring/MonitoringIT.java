@@ -61,7 +61,8 @@ class MonitoringIT extends IntegrationTestBase {
         User p = patient("p@test");
         appointments.book(as(p), new BookAppointmentRequest(doctor("d@test").getId(), tomorrowAt(10, 0), null));
         String admin = bearer(admin());
-        mvc.perform(get("/api/v1/doctors")).andExpect(status().isOk());
+        // The counts are shared with the other test classes, so make this endpoint one of the busiest.
+        for (int i = 0; i < 50; i++) mvc.perform(get("/api/v1/doctors")).andExpect(status().isOk());
 
         mvc.perform(get("/api/v1/admin/system").header("Authorization", admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))

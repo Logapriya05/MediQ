@@ -33,6 +33,13 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "disabled_at")
+    private Instant disabledAt;
+
+    /** Set by the retention job once the personal data of a disabled patient is gone. */
+    @Column(name = "erased_at")
+    private Instant erasedAt;
+
     protected User() {}
 
     public User(String email, String passwordHash, String fullName, Role role) {
@@ -49,5 +56,10 @@ public class User {
     public void setFullName(String fullName) { this.fullName = fullName.trim(); }
     public Role getRole() { return role; }
     public Status getStatus() { return status; }
+    public boolean isActive() { return status == Status.ACTIVE; }
+    public void disable(Instant now) { this.status = Status.DISABLED; this.disabledAt = now; }
+    public void enable() { this.status = Status.ACTIVE; this.disabledAt = null; }
+    public Instant getDisabledAt() { return disabledAt; }
+    public Instant getErasedAt() { return erasedAt; }
     public Instant getCreatedAt() { return createdAt; }
 }

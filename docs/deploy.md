@@ -46,7 +46,8 @@ Merges to `main` redeploy automatically once CI passes.
   would use up Neon's 100 hours before the month ends. The demo would then stop until the next month.
 * **No emails are sent.** Confirmations and reminders by email are switched off (`MEDIQ_MAIL_ENABLED=false`), because the
   demo has no mail server. In-app notifications work.
-* **Visitors share the demo.** Anyone with the demo password can log in as admin and see names that visitors registered with.
+* **Visitors share the demo.** Anyone with the demo password can log in as admin and see names and emails that visitors registered with,
+  change the booking rules, and disable the demo doctors and patients. Enable them again under **Users**.
   Do not enter real patient data.
 
 ## If something goes wrong
