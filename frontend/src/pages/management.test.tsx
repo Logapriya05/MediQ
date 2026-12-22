@@ -84,6 +84,18 @@ describe('admin: settings', () => {
 })
 
 describe('doctor: schedule', () => {
+  it('tells the doctor which bookings new hours and leave leave behind', async () => {
+    const leave = { id: 1, startAt: '2030-01-07T14:00:00Z', endAt: '2030-01-07T16:00:00Z', type: 'LEAVE', reason: null, bookedAppointments: 2 }
+    fakeBackend({
+      'GET /api/v1/me': me('DOCTOR'), 'GET /api/v1/doctor/schedule': { timezone: 'UTC', rules: [], appointmentsOutsideHours: 0 },
+      'PUT /api/v1/doctor/schedule': { timezone: 'UTC', rules: [], appointmentsOutsideHours: 1 }, 'GET /api/v1/doctor/schedule-exceptions': [leave],
+    })
+    openApp('/doctor/schedule', { signedIn: true })
+    expect(await screen.findByText(/2 appointments are still booked in this time/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save schedule' }))
+    expect(await screen.findByText(/1 appointment is still booked outside these hours/)).toBeInTheDocument()
+  })
+
   it('reads leave in the doctor\'s time zone, not the computer\'s', async () => {
     const backend = fakeBackend({
       'GET /api/v1/me': me('DOCTOR'), 'GET /api/v1/doctor/schedule': { timezone: 'America/New_York', rules: [] },

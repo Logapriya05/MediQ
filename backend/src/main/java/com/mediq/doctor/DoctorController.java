@@ -21,12 +21,15 @@ public class DoctorController {
     @GetMapping("/specialties")
     public List<SpecialtyDto> specialties() { return service.specialties(); }
 
+    /** With a date, only doctors who still have a free slot on it. */
     @GetMapping("/doctors")
     public PageResponse<DoctorSummary> search(@RequestParam(required = false) Long specialty,
                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                              @RequestParam(required = false) String name,
+                                              @RequestParam(defaultValue = "NAME") DoctorSort sort,
                                               @RequestParam(defaultValue = "0") int page,
                                               @RequestParam(defaultValue = "20") int size) {
-        return service.search(specialty, date, page, size);
+        return service.search(specialty, name, date, sort, page, size);
     }
 
     @GetMapping("/doctors/{doctorId}")

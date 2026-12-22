@@ -41,6 +41,9 @@ public class Appointment {
     @Column(nullable = false)
     private String currency;
 
+    @Column(name = "idempotency_key", updatable = false)
+    private String idempotencyKey;
+
     @Column(name = "expires_at")
     private Instant expiresAt;
 
@@ -68,7 +71,7 @@ public class Appointment {
     protected Appointment() {}
 
     public Appointment(User patient, DoctorProfile doctor, Instant startAt, Instant endAt, String reason,
-                       Instant now, Instant expiresAt) {
+                       Instant now, Instant expiresAt, String idempotencyKey) {
         this.patient = patient;
         this.doctor = doctor;
         this.startAt = startAt;
@@ -78,6 +81,7 @@ public class Appointment {
         this.currency = doctor.getCurrency();
         this.status = AppointmentStatus.PENDING_PAYMENT;
         this.expiresAt = expiresAt;
+        this.idempotencyKey = idempotencyKey;
         this.createdAt = now;
         this.updatedAt = now;
     }

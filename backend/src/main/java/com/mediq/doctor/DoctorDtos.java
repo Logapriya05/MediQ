@@ -2,10 +2,23 @@ package com.mediq.doctor;
 
 import jakarta.validation.constraints.*;
 
+import org.springframework.data.domain.Sort;
+
 import java.math.BigDecimal;
 
 public final class DoctorDtos {
     private DoctorDtos() {}
+
+    /** The only orders a client can ask for, so no text from the request reaches the query. The id makes paging stable. */
+    public enum DoctorSort {
+        NAME(Sort.by("user.fullName")), FEE(Sort.by("consultationFee")), EXPERIENCE(Sort.by("experienceYears").descending());
+
+        private final Sort order;
+
+        DoctorSort(Sort order) { this.order = order.and(Sort.by("userId")); }
+
+        public Sort order() { return order; }
+    }
 
     public record SpecialtyDto(Long id, String name) {
         public static SpecialtyDto from(Specialty s) { return new SpecialtyDto(s.getId(), s.getName()); }

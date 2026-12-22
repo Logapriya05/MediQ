@@ -3,6 +3,7 @@ package com.mediq.payment;
 import com.mediq.appointment.AppointmentRepository;
 import com.mediq.audit.AuditService;
 import com.mediq.common.ApiException;
+import com.mediq.common.BusinessMetrics;
 import com.mediq.notification.NotificationRequested;
 import com.mediq.payment.PaymentProvider.RefundResult;
 import org.slf4j.Logger;
@@ -40,9 +41,11 @@ public class RefundService {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final BusinessMetrics metrics;
 
     public RefundService(PaymentRepository payments, AppointmentRepository appointments, PaymentProviders providers,
-                         AuditService audit, ApplicationEventPublisher events, TransactionTemplate tx, Clock clock) {
+                         AuditService audit, ApplicationEventPublisher events, TransactionTemplate tx, Clock clock,
+                         BusinessMetrics metrics) {
         this.payments = payments;
         this.appointments = appointments;
         this.providers = providers;
@@ -50,6 +53,7 @@ public class RefundService {
         this.events = events;
         this.tx = tx;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${mediq.payments.refund-sweep-ms}", initialDelayString = "${mediq.payments.refund-sweep-ms}")
@@ -129,6 +133,7 @@ public class RefundService {
     public void markRefunded(Payment p, String refundId, Instant now) {
         p.setProviderRefundId(refundId);
         p.completeRefund(now);
+        metrics.payment(p.getProvider(), "refunded");
         audit.record(null, "PAYMENT_REFUNDED", "PAYMENT", p.getId(), "refundId=" + refundId);
         appointments.findById(p.getAppointmentId()).ifPresent(a -> events.publishEvent(new NotificationRequested(
                 a.getPatient().getId(), "PAYMENT_REFUNDED",
@@ -139,6 +144,7 @@ public class RefundService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void markFailed(Payment p, String error, Instant now) {
         p.failRefund(error, now);
+        metrics.payment(p.getProvider(), "refund_failed");
         audit.record(null, "REFUND_FAILED", "PAYMENT", p.getId(), "attempts=" + p.getRefundAttempts());
     }
 

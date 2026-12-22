@@ -101,7 +101,7 @@ class AdminManagementIT extends IntegrationTestBase {
     void disabledDoctorDisappearsButKeepsBookedAppointments() throws Exception {
         User d = doctor("d@test");
         User p = patient("p@test");
-        Long id = appointments.book(as(p), new BookAppointmentRequest(d.getId(), tomorrowAt(10, 0), null)).id();
+        Long id = appointments.book(as(p), new BookAppointmentRequest(d.getId(), tomorrowAt(10, 0), null), null).appointment().id();
         String days = "?from=" + tomorrowAt(0, 0).toString().substring(0, 10) + "&to=" + tomorrowAt(0, 0).toString().substring(0, 10);
 
         call(HttpMethod.POST, "/admin/users/" + d.getId() + "/disable", admin, null).andExpect(status().isOk())
@@ -145,7 +145,7 @@ class AdminManagementIT extends IntegrationTestBase {
                 .andExpect(status().isOk());
         call(HttpMethod.GET, "/booking-policy", p, null).andExpect(jsonPath("$.cancellationCutoffHours").value(168));
 
-        var a = appointments.book(as(p), new BookAppointmentRequest(d.getId(), tomorrowAt(10, 0), null));
+        var a = appointments.book(as(p), new BookAppointmentRequest(d.getId(), tomorrowAt(10, 0), null), null).appointment();
         assertThat(Duration.between(Instant.now(), a.expiresAt()).toMinutes()).isBetween(58L, 60L);
         jdbc.update("UPDATE appointments SET status = 'CONFIRMED' WHERE id = ?", a.id());
         call(HttpMethod.POST, "/appointments/" + a.id() + "/cancel", p, "{}").andExpect(status().isConflict())

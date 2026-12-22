@@ -11,6 +11,7 @@ import Appointment from './pages/Appointment'
 import Login from './pages/Login'
 import RegisterDoctor from './pages/RegisterDoctor'
 import MyAppointments from './pages/MyAppointments'
+import AppointmentDetail from './pages/AppointmentDetail'
 import MyProfile from './pages/MyProfile'
 import About from './pages/About'
 import Contact from './pages/Contact'
@@ -43,6 +44,7 @@ export default function App() {
         <Route path='/about' element={<About />} />
         <Route path='/contact' element={<Contact />} />
         <Route path='/my-appointments' element={<RequireRole role='PATIENT'><MyAppointments /></RequireRole>} />
+        <Route path='/my-appointments/:id' element={<RequireRole role='PATIENT'><AppointmentDetail /></RequireRole>} />
         <Route path='/my-profile' element={<RequireRole role='PATIENT'><MyProfile /></RequireRole>} />
         <Route path='/notifications' element={user ? <Notifications /> : <Login />} />
         <Route path='/doctor/appointments' element={<RequireRole role='DOCTOR'><DoctorAppointments /></RequireRole>} />

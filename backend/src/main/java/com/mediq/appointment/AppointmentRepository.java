@@ -24,6 +24,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             """)
     List<Appointment> findActiveOverlapping(Long doctorId, Instant from, Instant to);
 
+    @Query("""
+            select a from Appointment a
+            where a.doctor.userId in :doctorIds
+              and a.status in (com.mediq.appointment.AppointmentStatus.PENDING_PAYMENT,
+                               com.mediq.appointment.AppointmentStatus.CONFIRMED)
+              and a.startAt < :to and a.endAt > :from
+            """)
+    List<Appointment> findActiveOverlapping(Collection<Long> doctorIds, Instant from, Instant to);
+
     /** SELECT ... FOR UPDATE: serialises concurrent state changes (cancel vs. webhook confirm). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Appointment a where a.id = :id")
@@ -53,6 +62,9 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             where a.status = com.mediq.appointment.AppointmentStatus.PENDING_PAYMENT and a.expiresAt < :now
             """)
     List<Long> findExpiredPendingIds(Instant now);
+
+    @EntityGraph(attributePaths = {"patient", "doctor", "doctor.user", "doctor.specialty"})
+    Optional<Appointment> findByPatientIdAndIdempotencyKey(Long patientId, String idempotencyKey);
 
     long countByStatus(AppointmentStatus status);
 

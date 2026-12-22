@@ -49,6 +49,7 @@
 * **Decision:** `PaymentProvider` interface with `FakePaymentProvider` (Razorpay-like HMAC scheme). A dev-only endpoint
   (`MEDIQ_FAKE_SIMULATOR_ENABLED`) signs an event and pushes it through the real webhook path, so the UI demo works offline.
 * **Consequences:** browser never marks payment success; swapping in Razorpay means one new adapter class.
+* **Update 2026-12-22:** Razorpay (ADR-011) and Stripe (ADR-016) adapters were added. The fake stays the default for local use and tests.
 
 ## ADR-009 Rebrand Prescripto → MediQ, green theme, React + TypeScript rewrite
 * **Context:** owner asked to rename the old MERN app, switch the theme from blue (#5F6FFF) to green and move to Java full stack.
@@ -62,6 +63,7 @@
 * **Decision:** `*IT` tests run with `mvn test` against `MEDIQ_TEST_DB_URL` (default local `mediq_test`), truncating tables per test.
 * **Alternatives:** H2 (no exclusion constraints / row-lock semantics, would prove nothing); Testcontainers (preferred,
   planned for Phase 2, but no Docker in the build environment).
+* **Update 2026-12-22:** Testcontainers is now the default; `MEDIQ_TEST_DB_URL` is an optional override.
 
 ## ADR-011 Razorpay adapter without its SDK, plus a server-side payment lookup
 * **Context:** ADR-008 left the real provider open. Razorpay cannot deliver webhooks to `localhost`.
@@ -145,3 +147,32 @@
 * **Decision:** Vitest, Testing Library and jsdom. Tests open a URL, click as a user would, and check what is shown and sent.
 * **Alternatives:** testing components alone (misses routing and sign-in); Playwright against the real stack (closest to
   reality, but CI would have to start the database, backend and browser).
+
+## ADR-022 A per-doctor lock in front of the exclusion constraint
+* **Context:** the constraint (ADR-002) is correct, but inserts that race for one slot can wait on each other. PostgreSQL then ends
+  the deadlock by cancelling one, and the user sees a server error.
+* **Decision:** `book` and `reschedule` first take `pg_advisory_xact_lock(doctorId)`, which is released when the transaction ends.
+* **Alternatives:** catch the deadlock and retry (more code, and slower when many people want one slot); `SELECT ... FOR UPDATE`
+  on the doctor's row (also blocks profile edits and approval).
+* **Consequences:** losers get a clean `409`. Bookings for one doctor run one at a time; different doctors do not affect each other.
+  The constraint stays the guarantee. Measured in docs/double-booking.md.
+
+## ADR-023 Idempotency key for bookings, stored on the appointment
+* **Context:** when the answer to a booking is lost, a repeat said "slot no longer available", although the patient's own booking had worked.
+* **Decision:** optional `Idempotency-Key` header, unique per patient. A repeat returns the appointment in its current state with `200`.
+  The same key with another doctor or time is refused. The visit reason is not compared.
+* **Alternatives:** treating any same-patient, same-slot request as a repeat (hides real mistakes); a table of stored responses (keeps health
+  text a second time and needs cleaning up).
+
+## ADR-024 Date search computes availability instead of guessing from the weekday
+* **Context:** the filter returned doctors who work on that weekday, even when fully booked or on leave.
+* **Decision:** load the hours, leave and bookings of all candidates in three queries, run `SlotGenerator`, then page in memory.
+* **Consequences:** always agrees with the booking page. Cost grows with the number of doctors working that day (known-limitations.md).
+
+## ADR-025 Leave and new hours warn, they do not cancel
+* **Decision:** the answer says how many booked appointments fall outside the new hours or inside the leave. Both take the doctor's lock.
+* **Alternatives:** refusing the change (a sick doctor could not take leave); cancelling automatically (starts refunds nobody confirmed).
+
+## ADR-026 The access table is documentation that a test executes
+* **Decision:** `ApiAccessIT` reads docs/api-access.md and calls each endpoint in every role. OpenAPI comes from the controllers (springdoc).
+* **Consequences:** a new endpoint without a documented rule fails the build. The API description is public; it holds no data.

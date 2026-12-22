@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import { api, errorMessage } from '../api'
+import { api, ApiError, errorMessage } from '../api'
 import { useApi } from '../useApi'
 import { useAuth } from '../auth'
 import { openRazorpay } from '../razorpay'
@@ -9,6 +9,7 @@ import type { Appointment, BookingPolicy, Page, Payment, Slot } from '../types'
 import { fmtDateTime, fmtMoney, fmtTime } from '../format'
 import StatusBadge from '../components/StatusBadge'
 import Modal from '../components/Modal'
+import CancelDialog from '../components/CancelDialog'
 import SlotPicker from '../components/SlotPicker'
 import { Empty, ErrorBox, Loading } from '../components/States'
 
@@ -20,6 +21,7 @@ export default function MyAppointments() {
   const policy = useApi(() => api.get<BookingPolicy>('/api/v1/booking-policy'), []).data
   const [paying, setPaying] = useState<{ appt: Appointment; payment: Payment } | null>(null)
   const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
+  const [cancelling, setCancelling] = useState<Appointment | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
 
   // A refund is executed in the background shortly after a cancellation, so refresh until it settles.
@@ -75,15 +77,6 @@ export default function MyAppointments() {
     checkPayment(id, checkout === 'done').catch(e => toast.error(errorMessage(e))).finally(() => setBusyId(null))
   })
 
-  const cancel = async (a: Appointment) => {
-    if (!window.confirm('Cancel this appointment?')) return
-    setBusyId(a.id)
-    try {
-      replace(await api.post<Appointment>(`/api/v1/appointments/${a.id}/cancel`, { reason: 'Cancelled by patient' }))
-      toast.success(a.paymentStatus === 'CAPTURED' ? 'Appointment cancelled. Your refund is on its way.' : 'Appointment cancelled')
-    } catch (e) { toast.error(errorMessage(e)) } finally { setBusyId(null) }
-  }
-
   if (list.loading && !list.data) return <Loading />
   if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />
 
@@ -122,7 +115,8 @@ export default function MyAppointments() {
                 <button disabled={busyId === a.id} onClick={() => startPayment(a)} className='btn-primary sm:min-w-48'>Pay online</button>}
               {active && (!policy || a.rescheduleCount < policy.maxReschedules) &&
                 <button disabled={busyId === a.id} onClick={() => setRescheduling(a)} className='btn-outline sm:min-w-48'>Reschedule</button>}
-              {active && <button disabled={busyId === a.id} onClick={() => cancel(a)} className='btn-danger sm:min-w-48'>Cancel appointment</button>}
+              <Link to={`/my-appointments/${a.id}`} aria-label={`Details of appointment ${a.id}`} className='text-primary underline sm:min-w-48'>Details</Link>
+              {active && <button disabled={busyId === a.id} onClick={() => setCancelling(a)} className='btn-danger sm:min-w-48'>Cancel appointment</button>}
             </div>
           </div>
         )
@@ -130,7 +124,8 @@ export default function MyAppointments() {
 
       {paying && <FakeCheckout appt={paying.appt} payment={paying.payment}
                                onDone={a => { if (a) replace(a); setPaying(null) }} />}
-      {rescheduling && <RescheduleDialog appt={rescheduling} onDone={a => { if (a) replace(a); setRescheduling(null) }} />}
+      {cancelling && <CancelDialog appt={cancelling} policy={policy} by='patient' onDone={a => { if (a) replace(a); setCancelling(null) }} />}
+      {rescheduling && <RescheduleDialog appt={rescheduling} policy={policy} onDone={a => { if (a) replace(a); setRescheduling(null) }} />}
     </div>
   )
 }
@@ -179,9 +174,11 @@ function FakeCheckout({ appt, payment, onDone }: { appt: Appointment; payment: P
   )
 }
 
-function RescheduleDialog({ appt, onDone }: { appt: Appointment; onDone: (a?: Appointment) => void }) {
+function RescheduleDialog({ appt, policy, onDone }: { appt: Appointment; policy: BookingPolicy | null; onDone: (a?: Appointment) => void }) {
   const [slot, setSlot] = useState<Slot | null>(null)
   const [busy, setBusy] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const movesLeft = policy && policy.maxReschedules - appt.rescheduleCount
   const save = async () => {
     if (!slot) return
     setBusy(true)
@@ -189,12 +186,19 @@ function RescheduleDialog({ appt, onDone }: { appt: Appointment; onDone: (a?: Ap
       const a = await api.post<Appointment>(`/api/v1/appointments/${appt.id}/reschedule`, { newStartAt: slot.startAt })
       toast.success('Appointment rescheduled')
       onDone(a)
-    } catch (e) { toast.error(errorMessage(e)); setBusy(false) }
+    } catch (e) {
+      toast.error(errorMessage(e))
+      setBusy(false)
+      if (e instanceof ApiError && e.code === 'SLOT_UNAVAILABLE') { setSlot(null); setRefreshKey(k => k + 1) }
+    }
   }
   return (
     <Modal title={`Reschedule with ${appt.doctorName}`} onClose={() => onDone()}>
       <p className='text-sm text-zinc-600'>Current: {fmtDateTime(appt.startAt, appt.doctorTimezone)}</p>
-      <SlotPicker doctorId={appt.doctorId} timezone={appt.doctorTimezone} selected={slot} onSelect={setSlot} />
+      {policy && <p className='text-xs text-zinc-500 mt-1'>
+        You can still move this appointment {movesLeft === 1 ? 'once' : `${movesLeft} times`}{policy.cancellationCutoffHours > 0 && `, until ${policy.cancellationCutoffHours} hours before the start`}. The fee stays the same.
+      </p>}
+      <SlotPicker doctorId={appt.doctorId} timezone={appt.doctorTimezone} selected={slot} onSelect={setSlot} refreshKey={refreshKey} />
       <button disabled={!slot || busy} onClick={save} className='btn-primary mt-4'>{busy ? 'Saving…' : 'Confirm new time'}</button>
     </Modal>
   )

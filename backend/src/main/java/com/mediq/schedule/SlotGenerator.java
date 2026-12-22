@@ -43,6 +43,12 @@ public final class SlotGenerator {
         return slots;
     }
 
+    /** True if the rule's block contains the whole appointment, both read in the doctor's local time. */
+    public static boolean covers(Rule rule, ZonedDateTime start, ZonedDateTime end) {
+        return rule.weekday() == start.getDayOfWeek().getValue() && start.toLocalDate().equals(end.toLocalDate())
+                && !start.toLocalTime().isBefore(rule.start()) && !end.toLocalTime().isAfter(rule.end());
+    }
+
     /** True if two rules on the same weekday overlap in local time. */
     public static boolean overlapping(Rule a, Rule b) {
         return a.weekday() == b.weekday() && a.start().isBefore(b.end()) && b.start().isBefore(a.end());

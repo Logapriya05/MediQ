@@ -22,7 +22,8 @@ public final class ScheduleDtos {
 
     public record WeeklyScheduleRequest(@NotNull @Size(max = 50) List<@Valid ScheduleRuleDto> rules) {}
 
-    public record WeeklyScheduleResponse(String timezone, List<ScheduleRuleDto> rules) {}
+    /** appointmentsOutsideHours: booked future appointments that no block covers. They stay booked until someone acts. */
+    public record WeeklyScheduleResponse(String timezone, List<ScheduleRuleDto> rules, long appointmentsOutsideHours) {}
 
     public record CreateExceptionRequest(
             @NotNull Instant startAt,
@@ -30,9 +31,10 @@ public final class ScheduleDtos {
             @NotNull ScheduleException.Type type,
             @Size(max = 200) String reason) {}
 
-    public record ExceptionDto(Long id, Instant startAt, Instant endAt, ScheduleException.Type type, String reason) {
-        static ExceptionDto from(ScheduleException e) {
-            return new ExceptionDto(e.getId(), e.getStartAt(), e.getEndAt(), e.getType(), e.getReason());
+    /** bookedAppointments: active appointments inside this time. They stay booked until someone cancels or moves them. */
+    public record ExceptionDto(Long id, Instant startAt, Instant endAt, ScheduleException.Type type, String reason, int bookedAppointments) {
+        static ExceptionDto from(ScheduleException e, int bookedAppointments) {
+            return new ExceptionDto(e.getId(), e.getStartAt(), e.getEndAt(), e.getType(), e.getReason(), bookedAppointments);
         }
     }
 

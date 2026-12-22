@@ -38,8 +38,10 @@ public class UserAdminService {
         this.clock = clock;
     }
 
-    @Transactional(readOnly = true)
-    public PageResponse<UserAdminView> list(Role role, User.Status status, String text, int page, int size) {
+    /** Shows names and emails of patients, so each look is audited (without the search text, which may be a name). */
+    @Transactional
+    public PageResponse<UserAdminView> list(Long adminId, Role role, User.Status status, String text, int page, int size) {
+        audit.record(adminId, "ADMIN_VIEWED_USERS", "USER", null, "page=" + page);
         var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
         var result = users.search(role, status, text == null ? "" : text.trim().toLowerCase(Locale.ROOT), pageable);
         Map<Long, Long> upcoming = upcoming(result.map(User::getId).getContent());

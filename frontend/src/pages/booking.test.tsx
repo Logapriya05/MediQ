@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { localDateKey, todayKey } from '../format'
 import { appointment, fakeBackend, me, openApp, page, Problem } from '../test/helpers'
 
@@ -53,6 +53,23 @@ describe('booking a slot', () => {
     await waitFor(() => expect(backend.sent('GET', '/api/v1/doctors/3/availability')).toHaveLength(2))
   })
 
+  it('repeats a booking whose answer was lost with the same key', async () => {
+    let lost = true
+    const backend = fakeBackend({
+      ...doctorPage, 'GET /api/v1/me': me('PATIENT'), 'GET /api/v1/appointments': page(appointment()), 'GET /api/v1/booking-policy': policy,
+      'POST /api/v1/appointments': () => { if (lost) { lost = false; throw new TypeError('Failed to fetch') } return appointment() },
+    })
+    openApp('/appointment/3', { signedIn: true })
+    await chooseSlot()
+    await userEvent.click(screen.getByRole('button', { name: 'Book an appointment' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Book an appointment' })).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: 'Book an appointment' }))
+    expect(await screen.findByText('My appointments')).toBeInTheDocument()
+    const keys = backend.sent('POST', '/api/v1/appointments').map(c => c.headers['Idempotency-Key'])
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys).toEqual([keys[0], keys[0]])
+  })
+
   it('sends a visitor to the login instead of booking', async () => {
     const backend = fakeBackend(doctorPage)
     openApp('/appointment/3')
@@ -60,6 +77,28 @@ describe('booking a slot', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Book an appointment' }))
     expect(await screen.findByText('Create Account')).toBeInTheDocument()
     expect(backend.sent('POST', '/api/v1/appointments')).toHaveLength(0)
+  })
+})
+
+describe('finding a doctor', () => {
+  it('filters by speciality, date and name, and opens the calendar on that date', async () => {
+    const date = todayKey('Asia/Kolkata', 20)
+    const backend = fakeBackend({ ...doctorPage, 'GET /api/v1/specialties': [{ id: 2, name: 'Dermatologist' }], 'GET /api/v1/doctors': page(doctor) })
+    openApp(`/doctors?date=${date}`)
+    await userEvent.click(await screen.findByRole('button', { name: 'Dermatologist' }))
+    await userEvent.type(screen.getByLabelText(/name/), 'meera')
+    await waitFor(() => expect(backend.sent('GET', '/api/v1/doctors').at(-1)!.path).toContain('name=meera'))
+    const query = new URLSearchParams(backend.sent('GET', '/api/v1/doctors').at(-1)!.path.split('?')[1])
+    expect(Object.fromEntries(query)).toMatchObject({ specialty: '2', date, name: 'meera', sort: 'NAME', page: '0' })
+
+    await userEvent.click(await screen.findByRole('link', { name: /Dr. Meera Nair/ }))
+    await waitFor(() => expect(backend.sent('GET', '/api/v1/doctors/3/availability')[0].path).toContain(`from=${date}`))
+  })
+
+  it('says so when nobody is free that day', async () => {
+    fakeBackend({ 'GET /api/v1/doctors': page(), 'GET /api/v1/specialties': [] })
+    openApp('/doctors?date=2030-01-01')
+    expect(await screen.findByText('No doctor has a free slot on this day.')).toBeInTheDocument()
   })
 })
 
@@ -98,16 +137,49 @@ describe('my appointments', () => {
     expect(backend.sent('POST', '/api/v1/appointments/7/payment/sync')).toHaveLength(1)
   })
 
-  it('cancels only after the patient confirms', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+  it('explains the refund and cancels only after the patient confirms', async () => {
+    current = appointment({ status: 'CONFIRMED', paymentStatus: 'CAPTURED' })
     const backend = fakeBackend({ ...base(), 'POST /api/v1/appointments/7/cancel': () => appointment({ status: 'CANCELLED' }) })
     openApp('/my-appointments', { signedIn: true })
     const cancel = await screen.findByRole('button', { name: 'Cancel appointment' })
     await userEvent.click(cancel)
+    expect(screen.getByRole('dialog')).toHaveTextContent('The full fee is refunded')
+    expect(screen.getByRole('dialog')).toHaveTextContent('until 2 hours before the start')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(backend.sent('POST', '/api/v1/appointments/7/cancel')).toHaveLength(0)
+
     await userEvent.click(cancel)
+    await userEvent.type(screen.getByLabelText(/Reason/), 'Feeling better')
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, cancel it' }))
     expect(await screen.findByText('cancelled')).toBeInTheDocument()
-    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(backend.sent('POST', '/api/v1/appointments/7/cancel')[0].body).toEqual({ reason: 'Feeling better' })
+  })
+
+  it('loads the free times again when the new time was just taken', async () => {
+    current = appointment({ status: 'CONFIRMED', paymentStatus: 'CAPTURED', doctorTimezone: TZ })
+    const backend = fakeBackend({
+      ...base(), 'GET /api/v1/doctors/3/availability': doctorPage['GET /api/v1/doctors/3/availability'],
+      'POST /api/v1/appointments/7/reschedule': new Problem(409, 'SLOT_UNAVAILABLE', 'This slot is no longer available'),
+    })
+    openApp('/my-appointments', { signedIn: true })
+    await userEvent.click(await screen.findByRole('button', { name: 'Reschedule' }))
+    await chooseSlot()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm new time' }))
+    expect(await screen.findByText('This slot is no longer available')).toBeInTheDocument()
+    await waitFor(() => expect(backend.sent('GET', '/api/v1/doctors/3/availability')).toHaveLength(2))
+    expect(screen.getByRole('button', { name: 'Confirm new time' })).toBeDisabled()
+  })
+
+  it('shows one appointment in full, also before any payment was started', async () => {
+    fakeBackend({
+      'GET /api/v1/me': me('PATIENT'), 'GET /api/v1/appointments/7': appointment({ reason: 'Rash', status: 'CANCELLED', cancelledAt: '2030-01-06T05:00:00Z', cancellationReason: 'Travelling' }),
+      'GET /api/v1/appointments/7/payment': new Problem(404, 'NOT_FOUND'),
+    })
+    openApp('/my-appointments/7', { signedIn: true })
+    expect(await screen.findByText('Rash')).toBeInTheDocument()
+    expect(screen.getByText(/Travelling/)).toBeInTheDocument()
+    expect(await screen.findByText('Not started')).toBeInTheDocument()
   })
 
   it('offers rescheduling only within the admin\'s limit', async () => {

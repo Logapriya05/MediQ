@@ -41,7 +41,7 @@ class ConcurrentBookingIT extends IntegrationTestBase {
                 ready.countDown();
                 go.await(); // release all threads at the same moment
                 try {
-                    service.book(as(p), new BookAppointmentRequest(doctor.getId(), slot, null));
+                    service.book(as(p), new BookAppointmentRequest(doctor.getId(), slot, null), null);
                     success.incrementAndGet();
                 } catch (ApiException e) {
                     if ("SLOT_UNAVAILABLE".equals(e.getCode())) slotTaken.incrementAndGet();
@@ -82,9 +82,9 @@ class ConcurrentBookingIT extends IntegrationTestBase {
         User doctor = doctor("doc@test");
         User p1 = patient("p1@test");
         User p2 = patient("p2@test");
-        var first = service.book(as(p1), new BookAppointmentRequest(doctor.getId(), tomorrowAt(9, 0), null));
+        var first = service.book(as(p1), new BookAppointmentRequest(doctor.getId(), tomorrowAt(9, 0), null), null).appointment();
         service.cancel(as(p1), first.id(), "changed plans");
-        var second = service.book(as(p2), new BookAppointmentRequest(doctor.getId(), tomorrowAt(9, 0), null));
+        var second = service.book(as(p2), new BookAppointmentRequest(doctor.getId(), tomorrowAt(9, 0), null), null).appointment();
         assertThat(second.status()).isEqualTo(AppointmentStatus.PENDING_PAYMENT);
     }
 
@@ -94,12 +94,12 @@ class ConcurrentBookingIT extends IntegrationTestBase {
         User p = patient("p@test");
         // 21:00 is outside 08:00-20:00; 10:10 is not a slot boundary.
         for (Instant bad : new Instant[]{tomorrowAt(21, 0), tomorrowAt(10, 10)}) {
-            assertThatThrownBy(() -> service.book(as(p), new BookAppointmentRequest(doctor.getId(), bad, null)))
+            assertThatThrownBy(() -> service.book(as(p), new BookAppointmentRequest(doctor.getId(), bad, null), null).appointment())
                     .isInstanceOf(ApiException.class).hasMessageContaining("no longer available");
         }
         jdbc.update("INSERT INTO schedule_exceptions (doctor_id, start_at, end_at, exception_type) VALUES (?,?,?,'LEAVE')",
                 doctor.getId(), Timestamp.from(tomorrowAt(12, 0)), Timestamp.from(tomorrowAt(14, 0)));
-        assertThatThrownBy(() -> service.book(as(p), new BookAppointmentRequest(doctor.getId(), tomorrowAt(12, 30), null)))
+        assertThatThrownBy(() -> service.book(as(p), new BookAppointmentRequest(doctor.getId(), tomorrowAt(12, 30), null), null).appointment())
                 .isInstanceOf(ApiException.class);
     }
 
@@ -107,11 +107,11 @@ class ConcurrentBookingIT extends IntegrationTestBase {
     void expiredHoldsReleaseTheSlot() {
         User doctor = doctor("doc@test");
         User p = patient("p@test");
-        var a = service.book(as(p), new BookAppointmentRequest(doctor.getId(), tomorrowAt(15, 0), null));
+        var a = service.book(as(p), new BookAppointmentRequest(doctor.getId(), tomorrowAt(15, 0), null), null).appointment();
         jdbc.update("UPDATE appointments SET expires_at = now() - interval '1 minute' WHERE id = ?", a.id());
         assertThat(service.expireStalePendingAppointments()).isEqualTo(1);
         assertThat(service.get(as(p), a.id()).status()).isEqualTo(AppointmentStatus.EXPIRED);
-        service.book(as(patient("p2@test")), new BookAppointmentRequest(doctor.getId(), tomorrowAt(15, 0), null));
+        service.book(as(patient("p2@test")), new BookAppointmentRequest(doctor.getId(), tomorrowAt(15, 0), null), null);
     }
 
     private void insertRaw(User patient, User doctor, Instant start, Instant end, String status) {

@@ -3,6 +3,7 @@ package com.mediq.auth;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mediq.common.GlobalExceptionHandler;
 import com.mediq.common.MediqProperties;
+import com.mediq.common.SecurityRules;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -48,16 +49,17 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable()) // no cookies: the token is sent in the Authorization header
             .cors(cors -> {})
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth
+            .authorizeHttpRequests(auth -> {
+                SecurityRules.PUBLIC.forEach((method, paths) ->
+                        auth.requestMatchers(method, paths.toArray(String[]::new)).permitAll());
+                auth
                 .requestMatchers("/actuator/health/**", "/actuator/health").permitAll()
                 .requestMatchers("/actuator/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/specialties", "/api/v1/doctors", "/api/v1/doctors/**").permitAll()
-                // Webhooks are authenticated by the provider's signature, not by a user token.
-                .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhooks/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll() // describes the API, holds no data
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/doctor/**").hasRole("DOCTOR")
-                .anyRequest().authenticated())
+                .anyRequest().authenticated();
+            })
             .oauth2ResourceServer(o -> o
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
                 .authenticationEntryPoint((req, res, e) ->

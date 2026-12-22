@@ -49,8 +49,8 @@ export interface Payment {
 }
 
 export interface ScheduleRule { weekday: number; startTime: string; endTime: string; slotDurationMinutes: number }
-export interface WeeklySchedule { timezone: string; rules: ScheduleRule[] }
-export interface ScheduleExceptionDto { id: number; startAt: string; endAt: string; type: 'LEAVE' | 'BLOCKED' | 'HOLIDAY'; reason: string | null }
+export interface WeeklySchedule { timezone: string; rules: ScheduleRule[]; appointmentsOutsideHours: number }
+export interface ScheduleExceptionDto { id: number; startAt: string; endAt: string; type: 'LEAVE' | 'BLOCKED' | 'HOLIDAY'; reason: string | null; bookedAppointments: number }
 
 export interface DoctorAdminView {
   id: number; name: string; email: string; specialty: string; degree: string; experienceYears: number
@@ -88,4 +88,6 @@ export interface SystemStatus {
   /** Null while the database is down. */
   queues: { emailsDue: number; emailsFailed: number; refundsPending: number; refundsFailed: number } | null
   last24h: Record<string, number> | null
+  /** Outcome -> count since the last restart. */
+  business: { bookings: Record<string, number>; bookingAverageMs: number; payments: Record<string, number>; webhooks: Record<string, number> }
 }

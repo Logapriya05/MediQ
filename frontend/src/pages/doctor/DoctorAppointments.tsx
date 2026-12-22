@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { toast } from 'react-toastify'
 import { api, errorMessage } from '../../api'
 import { useApi } from '../../useApi'
 import type { Appointment, Page } from '../../types'
 import { fmtDateTime, fmtMoney } from '../../format'
+import CancelDialog from '../../components/CancelDialog'
 import StatusBadge from '../../components/StatusBadge'
 import { Empty, ErrorBox, Loading } from '../../components/States'
 import PendingApprovalNotice from './PendingApprovalNotice'
@@ -11,12 +13,12 @@ export default function DoctorAppointments() {
   const from = new Date(Date.now() - 7 * 86400000).toISOString()
   const list = useApi(() => api.get<Page<Appointment>>(`/api/v1/doctor/appointments?from=${from}&size=100`), [])
 
-  const act = async (a: Appointment, action: 'complete' | 'no-show' | 'cancel') => {
-    if (action === 'cancel' && !window.confirm('Cancel this appointment? The patient will be notified.')) return
+  const [cancelling, setCancelling] = useState<Appointment | null>(null)
+  const replace = (a: Appointment) => list.setData(d => d && { ...d, content: d.content.map(x => x.id === a.id ? a : x) })
+
+  const act = async (a: Appointment, action: 'complete' | 'no-show') => {
     try {
-      const path = action === 'cancel' ? `/api/v1/appointments/${a.id}/cancel` : `/api/v1/doctor/appointments/${a.id}/${action}`
-      const updated = await api.post<Appointment>(path, action === 'cancel' ? { reason: 'Cancelled by doctor' } : {})
-      list.setData(d => d && { ...d, content: d.content.map(x => x.id === a.id ? updated : x) })
+      replace(await api.post<Appointment>(`/api/v1/doctor/appointments/${a.id}/${action}`))
     } catch (e) { toast.error(errorMessage(e)) }
   }
 
@@ -40,7 +42,7 @@ export default function DoctorAppointments() {
                   <tr key={a.id} className='border-t hover:bg-zinc-50'>
                     <td className='p-3'>{a.id}</td>
                     <td className='p-3'>{a.patientName}</td>
-                    <td className='p-3 text-zinc-500 max-w-48 truncate'>{a.reason ?? '—'}</td>
+                    <td className='p-3 text-zinc-500 min-w-48 break-words'>{a.reason ?? '—'}</td>
                     <td className='p-3'>{fmtDateTime(a.startAt, a.doctorTimezone)}</td>
                     <td className='p-3'>{fmtMoney(a.fee, a.currency)}</td>
                     <td className='p-3 space-x-1'><StatusBadge status={a.status} />{a.paymentStatus && <StatusBadge status={a.paymentStatus} prefix='pay' />}</td>
@@ -50,7 +52,7 @@ export default function DoctorAppointments() {
                         <button className='text-zinc-600 underline' onClick={() => act(a, 'no-show')}>No-show</button>
                       </>}
                       {(a.status === 'CONFIRMED' || a.status === 'PENDING_PAYMENT') && !started &&
-                        <button className='text-red-600 underline' onClick={() => act(a, 'cancel')}>Cancel</button>}
+                        <button className='text-red-600 underline' onClick={() => setCancelling(a)}>Cancel</button>}
                     </td>
                   </tr>
                 )
@@ -59,6 +61,7 @@ export default function DoctorAppointments() {
           </table>
         </div>
       )}
+      {cancelling && <CancelDialog appt={cancelling} by='doctor' onDone={a => { if (a) replace(a); setCancelling(null) }} />}
     </div>
   )
 }

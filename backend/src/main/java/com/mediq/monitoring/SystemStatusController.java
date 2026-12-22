@@ -1,5 +1,6 @@
 package com.mediq.monitoring;
 
+import com.mediq.common.BusinessMetrics;
 import com.mediq.audit.AuditEventRepository;
 import com.mediq.monitoring.BackgroundJobs.Job;
 import com.mediq.notification.EmailMessageRepository;
@@ -33,7 +34,9 @@ public class SystemStatusController {
     /** queues and last24h are null while the database is down: the rest of the page must still work then. */
     public record SystemStatus(String status, Map<String, String> components, Instant startedAt, List<Job> jobs,
                                RequestStats.Summary requests, List<Endpoint> endpoints, Resources resources,
-                               Queues queues, Map<String, Long> last24h) {}
+                               Queues queues, Map<String, Long> last24h, Business business) {}
+    /** Outcome -> count since the last restart. */
+    public record Business(Map<String, Long> bookings, long bookingAverageMs, Map<String, Long> payments, Map<String, Long> webhooks) {}
     public record Endpoint(String method, String route, long count, long serverErrors, long averageMs) {}
     public record Resources(long heapUsedBytes, long heapMaxBytes, long dbConnectionsActive, long dbConnectionsMax) {}
     public record Queues(long emailsDue, long emailsFailed, long refundsPending, long refundsFailed) {}
@@ -71,7 +74,7 @@ public class SystemStatusController {
         return new SystemStatus(overall.getStatus().getCode(), components,
                 Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime()), jobs.jobs(),
                 requests.lastHour(), busiestEndpoints(), resources(),
-                databaseUp ? queues() : null, databaseUp ? last24h() : null);
+                databaseUp ? queues() : null, databaseUp ? last24h() : null, business());
     }
 
     /** Since the last restart, from the timer Spring keeps for every request. */
@@ -87,6 +90,21 @@ public class SystemStatusController {
                     .mapToLong(Timer::count).sum();
             return new Endpoint(e.getKey().method(), e.getKey().route(), count, errors, count == 0 ? 0 : Math.round(totalMs / count));
         }).sorted(Comparator.comparingLong(Endpoint::count).reversed().thenComparing(Endpoint::route)).limit(TOP_ENDPOINTS).toList();
+    }
+
+    private Business business() {
+        Collection<Timer> bookings = meters.find(BusinessMetrics.BOOKINGS).timers();
+        long count = bookings.stream().mapToLong(Timer::count).sum();
+        double totalMs = bookings.stream().mapToDouble(t -> t.totalTime(TimeUnit.MILLISECONDS)).sum();
+        return new Business(
+                bookings.stream().collect(Collectors.groupingBy(t -> t.getId().getTag("outcome"), TreeMap::new, Collectors.summingLong(Timer::count))),
+                count == 0 ? 0 : Math.round(totalMs / count),
+                byOutcome(BusinessMetrics.PAYMENTS), byOutcome(BusinessMetrics.WEBHOOKS));
+    }
+
+    private Map<String, Long> byOutcome(String counter) {
+        return meters.find(counter).counters().stream().collect(Collectors.groupingBy(
+                c -> c.getId().getTag("outcome"), TreeMap::new, Collectors.summingLong(c -> Math.round(c.count()))));
     }
 
     private Resources resources() {

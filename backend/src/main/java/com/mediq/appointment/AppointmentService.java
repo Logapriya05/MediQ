@@ -64,27 +64,43 @@ public class AppointmentService {
      *    request won the race between our check and our insert, the INSERT fails and we answer 409.
      *    Layer 2 is what actually guarantees "no double booking"; layer 1 alone would be a
      *    check-then-act race.
+     *
+     * Repeating a request with the same idempotency key (double click, lost answer) returns the first appointment in
+     * its current state instead of a 409 for the patient's own booking. Without a key, a repeat is an ordinary conflict.
      */
     @Transactional
-    public AppointmentDto book(CurrentUser caller, BookAppointmentRequest req) {
+    public BookingResult book(CurrentUser caller, BookAppointmentRequest req, String idempotencyKey) {
         Instant now = clock.instant();
+        appointments.lockDoctorCalendar(req.doctorId()); // racing bookings queue here instead of deadlocking
+        if (idempotencyKey != null) {
+            var earlier = appointments.findByPatientIdAndIdempotencyKey(caller.id(), idempotencyKey);
+            if (earlier.isPresent()) return replay(caller, req, earlier.get());
+        }
         DoctorProfile doctor = doctors.findWithDetails(req.doctorId())
                 .filter(DoctorProfile::isBookable)
                 .orElseThrow(() -> ApiException.notFound("Doctor"));
-        appointments.lockDoctorCalendar(doctor.getUserId()); // racing bookings queue here instead of deadlocking
         TimeRange slot = scheduleService.findFreeSlotStartingAt(doctor, req.startAt(), Optional.empty())
                 .orElseThrow(AppointmentService::slotUnavailable);
 
         Appointment appointment = new Appointment(users.getReferenceById(caller.id()), doctor, slot.start(), slot.end(),
-                blankToNull(req.reason()), now, now.plus(Duration.ofMinutes(policy.current().paymentHoldMinutes())));
+                blankToNull(req.reason()), now, now.plus(Duration.ofMinutes(policy.current().paymentHoldMinutes())), idempotencyKey);
         try {
             appointments.saveAndFlush(appointment); // flush now so a constraint violation surfaces here
         } catch (DataIntegrityViolationException e) {
+            // Two requests with one key but different doctors do not queue behind the same lock.
+            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("ux_appointments_idempotency")) throw keyReused();
             throw slotUnavailable();
         }
         audit.record(caller.id(), "APPOINTMENT_BOOKED", "APPOINTMENT", appointment.getId(),
                 "doctorId=" + doctor.getUserId() + ",startAt=" + slot.start());
-        return toDto(appointment, caller, null);
+        return new BookingResult(toDto(appointment, caller, null), false);
+    }
+
+    private BookingResult replay(CurrentUser caller, BookAppointmentRequest req, Appointment a) {
+        boolean sameRequest = a.getDoctor().getUserId().equals(req.doctorId())
+                && (a.getStartAt().equals(req.startAt()) || a.getRescheduleCount() > 0); // moved since: the original time is gone
+        if (!sameRequest) throw keyReused();
+        return new BookingResult(toDto(a, caller, latestPaymentStatus(a.getId())), true);
     }
 
     @Transactional(readOnly = true)
@@ -102,15 +118,18 @@ public class AppointmentService {
         return withPayments(result, caller);
     }
 
-    @Transactional(readOnly = true)
+    /** For admins. Seeing who visits which doctor is sensitive, so each look is audited. */
+    @Transactional
     public PageResponse<AppointmentDto> listAll(CurrentUser caller, int page, int size) {
+        audit.record(caller.id(), "ADMIN_VIEWED_APPOINTMENTS", "APPOINTMENT", null, "page=" + page);
         return withPayments(appointments.findAllByOrderByStartAtDesc(pageable(page, size)), caller);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AppointmentDto get(CurrentUser caller, Long id) {
         Appointment a = appointments.findWithDetails(id).orElseThrow(() -> ApiException.notFound("Appointment"));
         requireCanView(caller, a);
+        if (caller.isAdmin()) audit.record(caller.id(), "ADMIN_VIEWED_APPOINTMENT", "APPOINTMENT", id, null);
         return toDto(a, caller, latestPaymentStatus(a.getId()));
     }
 
@@ -285,6 +304,10 @@ public class AppointmentService {
 
     private static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    private static ApiException keyReused() {
+        return ApiException.conflict("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different booking");
     }
 
     private static ApiException slotUnavailable() {

@@ -26,15 +26,20 @@ React + TypeScript (Vite)  ──/api──▶  Spring Boot 3 (one deployable, m
 ### Booking (the core invariant)
 
 1. `POST /appointments` (PATIENT). `AppointmentService.book` runs in one transaction.
-2. Load the doctor; must be APPROVED and accepting appointments.
-3. `ScheduleService.findFreeSlotStartingAt` regenerates that day's slots from the weekly rules
+2. Take the doctor's lock (`pg_advisory_xact_lock`), so bookings for one doctor run one after another. Without it, racing inserts
+   can deadlock and one user gets a server error instead of a `409`.
+3. If this patient already used the request's `Idempotency-Key`, return that appointment and stop.
+4. Load the doctor; must be APPROVED and accepting appointments.
+5. `ScheduleService.findFreeSlotStartingAt` regenerates that day's slots from the weekly rules
    (doctor's zone), removes leave/blocked time and active appointments, and checks the requested start is one of them.
-4. Insert the appointment as `PENDING_PAYMENT` with `expires_at = now + 15 min`, then `flush()`.
-5. PostgreSQL's exclusion constraint `ex_appointments_no_overlap` rejects the INSERT if any active appointment
+6. Insert the appointment as `PENDING_PAYMENT` with `expires_at = now + 15 min` (admins can change the hold), then `flush()`.
+7. PostgreSQL's exclusion constraint `ex_appointments_no_overlap` rejects the INSERT if any active appointment
    of that doctor overlaps `[start_at, end_at)`. The service maps that to `409 SLOT_UNAVAILABLE`.
 
-Why both 3 and 5: step 3 alone is "check then act": two requests can both see the slot free. Step 5 is atomic
-inside the database, so it holds under any concurrency, across multiple app instances.
+Adding leave or changing hours takes the same lock, so a booking and new leave cannot miss each other.
+
+The slot check (5) alone is "check, then act": two requests can both see the slot free. The constraint (7) is enforced by the
+database for every writer, across several backend instances. Measurements and alternatives: [double-booking.md](double-booking.md).
 
 ### Payment
 
@@ -120,9 +125,46 @@ request ──▶ RequestLogFilter: request id → MDC and X-Request-Id
 
 ## State machines
 
-Appointment: `PENDING_PAYMENT → CONFIRMED | CANCELLED | EXPIRED`, `CONFIRMED → CANCELLED | COMPLETED | NO_SHOW`;
-all others terminal. Payment: `CREATED → PENDING | FAILED`, `PENDING → AUTHORIZED | CAPTURED | FAILED`,
-`AUTHORIZED → CAPTURED | FAILED`, `FAILED → CAPTURED`, `CAPTURED → REFUND_PENDING → REFUNDED | REFUND_FAILED`, `REFUND_FAILED → REFUND_PENDING | REFUNDED`.
+Appointment:
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_PAYMENT: patient books
+    PENDING_PAYMENT --> CONFIRMED: provider confirms payment
+    PENDING_PAYMENT --> CANCELLED: cancelled
+    PENDING_PAYMENT --> EXPIRED: hold runs out
+    CONFIRMED --> CANCELLED: cancelled, refund starts
+    CONFIRMED --> COMPLETED: doctor marks as done
+    CONFIRMED --> NO_SHOW: patient did not come
+    CANCELLED --> [*]
+    EXPIRED --> [*]
+    COMPLETED --> [*]
+    NO_SHOW --> [*]
+```
+
+Only `PENDING_PAYMENT` and `CONFIRMED` hold the doctor's time.
+
+Payment:
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED: patient clicks Pay
+    CREATED --> PENDING: provider order created
+    CREATED --> FAILED
+    PENDING --> AUTHORIZED
+    PENDING --> CAPTURED
+    PENDING --> FAILED: payment failed or appointment closed
+    AUTHORIZED --> CAPTURED
+    AUTHORIZED --> FAILED
+    FAILED --> CAPTURED: later attempt or late payment
+    CAPTURED --> REFUND_PENDING: cancelled or paid too late
+    REFUND_PENDING --> REFUNDED
+    REFUND_PENDING --> REFUND_FAILED
+    REFUND_FAILED --> REFUND_PENDING: admin retries
+    REFUND_FAILED --> REFUNDED: provider settled it after all
+    REFUNDED --> [*]
+```
+
 Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 
 ## Security model
@@ -137,9 +179,14 @@ Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 
 ## Data model
 
-Tables (Flyway `V1__core_schema.sql`, `V2__reference_specialties.sql`): `users`, `patient_profiles`,
-`specialties`, `doctor_profiles`, `doctor_schedules`, `schedule_exceptions`, `appointments`, `payments`,
-`payment_webhook_events`, `notifications`, `email_messages` (V4), `booking_policy` (V5, at most one row), `audit_events`.
+| Migration | Adds |
+|---|---|
+| `V1__core_schema.sql` | `users`, `patient_profiles`, `specialties`, `doctor_profiles`, `doctor_schedules`, `schedule_exceptions`, `appointments`, `payments`, `payment_webhook_events`, `notifications`, `audit_events` |
+| `V2__reference_specialties.sql` | The six specialties |
+| `V3__refunds.sql` | Refund columns on `payments`, status `REFUND_FAILED` |
+| `V4__email_outbox.sql` | `email_messages` |
+| `V5__admin_reconciliation_retention.sql` | `booking_policy` (at most one row), `payments.reconcile_next_at`, `users.disabled_at` and `erased_at` |
+| `V6__booking_idempotency.sql` | `appointments.idempotency_key` |
 
 Important constraints and indexes: unique `lower(email)`; exclusion constraint on appointments; unique
 `(provider, provider_event_id)`; unique provider order/payment ids; unique `(appointment_id, idempotency_key)`;
@@ -147,3 +194,5 @@ indexes for doctor availability, patient history, doctor calendar, pending-expir
 
 There is no `appointment_slots` table: slots are computed from rules, and the appointment row itself is the
 reservation (see DECISIONS.md, ADR-002).
+
+ER diagram: [database.md](database.md). Class by class: [code-walkthrough.md](code-walkthrough.md).

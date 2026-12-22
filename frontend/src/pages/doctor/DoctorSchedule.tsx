@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { api, errorMessage } from '../../api'
 import { useApi } from '../../useApi'
@@ -7,6 +8,7 @@ import { WEEKDAYS, fmtDateTime, zonedTimeToIso } from '../../format'
 import { ErrorBox, Loading } from '../../components/States'
 import PendingApprovalNotice from './PendingApprovalNotice'
 
+const stillBooked = (n: number) => `${n} appointment${n === 1 ? ' is' : 's are'} still booked`
 const hhmm = (t: string) => t.slice(0, 5)
 
 export default function DoctorSchedule() {
@@ -25,16 +27,22 @@ export default function DoctorSchedule() {
   const update = (i: number, patch: Partial<ScheduleRule>) => setRules(rules.map((r, j) => j === i ? { ...r, ...patch } : r))
   const save = async () => {
     setSaving(true)
-    try { await api.put('/api/v1/doctor/schedule', { rules }); toast.success('Weekly schedule saved'); schedule.reload() }
+    try { 
+      const saved = await api.put<WeeklySchedule>('/api/v1/doctor/schedule', { rules })
+      schedule.setData(saved)
+      toast.success('Weekly schedule saved')
+    }
     catch (e) { toast.error(errorMessage(e)) } finally { setSaving(false) }
   }
   const addException = async () => {
     if (!exc.start || !exc.end) { toast.warn('Choose start and end'); return }
     try {
       // Read as the doctor's time zone, like the weekly hours, whatever zone this computer is set to.
-      await api.post('/api/v1/doctor/schedule-exceptions', {
+      const added = await api.post<ScheduleExceptionDto>('/api/v1/doctor/schedule-exceptions', {
         startAt: zonedTimeToIso(exc.start, tz), endAt: zonedTimeToIso(exc.end, tz), type: exc.type, reason: exc.reason || undefined })
-      toast.success('Time blocked'); setExc({ start: '', end: '', type: 'LEAVE', reason: '' }); exceptions.reload()
+      toast.success('Time blocked')
+      if (added.bookedAppointments > 0) toast.warn(`${stillBooked(added.bookedAppointments)} in this time. Cancel or keep them under My appointments.`)
+      setExc({ start: '', end: '', type: 'LEAVE', reason: '' }); exceptions.reload()
     } catch (e) { toast.error(errorMessage(e)) }
   }
   const removeException = async (id: number) => {
@@ -46,7 +54,12 @@ export default function DoctorSchedule() {
       <PendingApprovalNotice />
       <section>
         <h2 className='text-lg font-medium'>Weekly working hours</h2>
-        <p className='text-sm text-zinc-500 mb-3'>Times are in your time zone: {tz}. Changes do not affect appointments already booked.</p>
+        <p className='text-sm text-zinc-500 mb-3'>Times are in your time zone: {tz}. Appointments already booked stay booked.</p>
+        {schedule.data!.appointmentsOutsideHours > 0 && (
+          <p role='status' className='border border-amber-200 bg-amber-50 text-amber-800 rounded p-3 mb-3 text-sm'>
+            {stillBooked(schedule.data!.appointmentsOutsideHours)} outside these hours. Cancel or keep them under <Link className='underline' to='/doctor/appointments'>My appointments</Link>.
+          </p>
+        )}
         <div className='card divide-y'>
           {rules.length === 0 && <p className='p-4 text-sm text-zinc-500'>No working hours yet. Add a block below.</p>}
           {rules.map((r, i) => (
@@ -80,7 +93,8 @@ export default function DoctorSchedule() {
           {exceptions.data?.length === 0 && <li className='text-zinc-500'>No upcoming leave or blocked time.</li>}
           {exceptions.data?.map(x => (
             <li key={x.id} className='card p-3 flex justify-between'>
-              <span><b>{x.type}</b> {fmtDateTime(x.startAt, tz)} to {fmtDateTime(x.endAt, tz)} {x.reason && `(${x.reason})`}</span>
+              <span><b>{x.type}</b> {fmtDateTime(x.startAt, tz)} to {fmtDateTime(x.endAt, tz)} {x.reason && `(${x.reason})`}
+                {x.bookedAppointments > 0 && <span className='block text-amber-800'>{stillBooked(x.bookedAppointments)} in this time</span>}</span>
               <button className='text-red-600 underline' onClick={() => removeException(x.id)}>Remove</button>
             </li>
           ))}

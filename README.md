@@ -12,6 +12,13 @@ explicit state machines, and payments are confirmed **only** by what the provide
 
 ![Home](docs/screenshots/home.png)
 
+## Live demo
+
+**<https://mediq-web-uttb.onrender.com>** (free hosting: after a quiet spell the backend needs about a minute to wake up)
+
+Register as a patient with made-up details, pick a doctor and book a slot. **Pay online** opens Stripe's checkout page in test mode:
+use the test card `4000 0035 6000 0008`, any future date and any CVC. No real money moves. Please do not enter real health information.
+
 ## Stack
 
 | Layer | Choice |
@@ -31,11 +38,12 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
   `EXCLUDE USING gist (doctor_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE (status IN ('PENDING_PAYMENT','CONFIRMED'))`.
   It also blocks *overlapping* ranges of different lengths, not just identical start times. The service still
   re-validates the slot for a friendly error, and maps a constraint violation to `409 SLOT_UNAVAILABLE`.
-  A test fires 12 simultaneous bookings for one slot: exactly 1 succeeds.
+  A test fires 12 simultaneous bookings for one slot: exactly 1 succeeds. [How it works, with measurements](docs/double-booking.md).
 * **Payments:** the server computes the amount; the provider order is created outside any DB transaction;
   the webhook is verified (HMAC-SHA256, constant-time compare) over the raw body, deduplicated with
   `INSERT ... ON CONFLICT DO NOTHING`, amount/currency/order are checked, and only then do states change.
   A late "captured" event for a cancelled/expired appointment never revives it; the payment is refunded instead.
+* **Repeating a request is safe:** a booking sent twice with one `Idempotency-Key` (double click, lost answer) returns the first appointment.
 * **Refunds** run in a background worker with idempotency keys, exponential backoff and an admin retry, so a slow
   provider never blocks a cancellation and a retry never refunds twice.
 * **Lost webhooks are found.** A background job asks the provider about unconfirmed orders and confirms or refunds what it
@@ -52,7 +60,7 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
 
 ## Run it locally (Windows, 8 GB RAM friendly)
 
-Prerequisites: JDK 21, Node 20+, Docker Desktop. Maven is not needed: the repo has a wrapper (`mvnw`).
+Prerequisites: JDK 21, Node 22.12+, Docker Desktop. Maven is not needed: the repo has a wrapper (`mvnw`).
 
 ```powershell
 # 1. Settings + PostgreSQL + mail catcher (from the repo root)
@@ -81,7 +89,7 @@ Everything in containers instead: `docker compose --profile app up -d --build` t
 
 ### Demo accounts (synthetic, only when `MEDIQ_SEED_DEMO_DATA=true`)
 
-Password for all: `Demo@12345` (from `MEDIQ_DEMO_PASSWORD`).
+Password for all on your machine: `Demo@12345` (from `MEDIQ_DEMO_PASSWORD`). The live demo uses a different one.
 
 | Role | Email |
 |---|---|
@@ -132,17 +140,17 @@ result, and the refund worker polls. To also receive **webhooks**, Razorpay need
 `https://<public-host>/api/v1/payments/webhooks/razorpay` with the same secret and the events `payment.authorized`,
 `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`.
 
-## Deploy a live demo
+## Deployment
 
-Free hosting on Render and Neon, set up by [render.yaml](render.yaml). Steps: [docs/deploy.md](docs/deploy.md).
+The [live demo](#live-demo) runs on free hosting from Render and Neon, set up by [render.yaml](render.yaml). Steps: [docs/deploy.md](docs/deploy.md).
 
 ## Tests
 
 ```bash
 cd backend
-./mvnw test     # 116 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
+./mvnw test     # 136 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
-npm test        # 37 tests: pages, API client, time zones (Vitest, Testing Library)
+npm test        # 43 tests: pages, API client, time zones (Vitest, Testing Library)
 npm run build   # TypeScript type-check + production build
 ```
 
@@ -164,6 +172,9 @@ hour, business activity, background jobs, queues, memory and the busiest endpoin
 | `/actuator/health` | public; parts only for admins | Is everything it needs working (database, background jobs, disk)? `503` if not |
 | `/actuator/metrics` | admin token | Every Micrometer metric, e.g. `/actuator/metrics/hikaricp.connections.active` |
 
+MediQ's own metrics, each with an `outcome` tag: `mediq.bookings` (time and count, including `conflict`), `mediq.payments`, `mediq.webhooks`
+(including `duplicate` and `invalid_signature`).
+
 **Logs:** each request writes one line, and every line written while handling it has the same `requestId` and `userId`.
 The id is also in the `X-Request-Id` response header and in error bodies, so a reported error can be found in the logs.
 Logs are plain text on your machine and JSON ([ECS](https://www.elastic.co/docs/reference/ecs)) in the Docker image; set
@@ -184,12 +195,13 @@ Exceeding one returns `429 RATE_LIMITED` with a `Retry-After` header.
 ## API
 
 Base path `/api/v1`. Errors are RFC 7807 Problem Details with a stable `code` (e.g. `SLOT_UNAVAILABLE`).
-Full examples: [docs/api-examples.md](docs/api-examples.md).
+Full examples: [docs/api-examples.md](docs/api-examples.md). Who may call what: [docs/api-access.md](docs/api-access.md).
+OpenAPI: `/v3/api-docs`, with a page to try it at `/swagger-ui/index.html` on the backend.
 
 | Area | Endpoints |
 |---|---|
 | Auth | `POST /auth/register`, `POST /auth/register-doctor`, `POST /auth/login`, `GET /me`, `PATCH /me` |
-| Discovery | `GET /specialties`, `GET /doctors?specialty=&date=&page=&size=`, `GET /doctors/{id}`, `GET /doctors/{id}/availability?from=&to=` |
+| Discovery | `GET /specialties`, `GET /doctors?specialty=&name=&date=&sort=&page=&size=`, `GET /doctors/{id}`, `GET /doctors/{id}/availability?from=&to=` |
 | Appointments | `POST /appointments`, `GET /appointments`, `GET /appointments/{id}`, `POST /appointments/{id}/cancel`, `POST /appointments/{id}/reschedule` |
 | Payments | `POST /appointments/{id}/payment-order`, `GET /appointments/{id}/payment`, `POST /appointments/{id}/payment/sync`, `POST /payments/webhooks/{provider}` |
 | Doctor | `GET/PUT /doctor/schedule`, `GET/POST /doctor/schedule-exceptions`, `DELETE /doctor/schedule-exceptions/{id}`, `GET /doctor/appointments`, `POST /doctor/appointments/{id}/complete`, `POST /doctor/appointments/{id}/no-show`, `GET/PATCH /doctor/profile` |
@@ -227,4 +239,18 @@ Honest list in [docs/known-limitations.md](docs/known-limitations.md). Highlight
 test mode only (Stripe or Razorpay), refunds are always for the full amount, and rate limits are counted
 in memory, so they hold for a single backend instance.
 
-Project docs: [DAILY_LOG.md](DAILY_LOG.md) · [DECISIONS.md](DECISIONS.md) · [docs/architecture.md](docs/architecture.md)
+## Project docs
+
+| Document | Content |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Components, main flows, state diagrams, tables |
+| [docs/double-booking.md](docs/double-booking.md) | How a slot can never be booked twice, with measurements |
+| [docs/code-walkthrough.md](docs/code-walkthrough.md) | What each module does and why |
+| [docs/database.md](docs/database.md) | ER diagram and the rules the database enforces |
+| [docs/api-access.md](docs/api-access.md) | Who may call each endpoint (checked by a test) |
+| [docs/operations.md](docs/operations.md) | Migrations, backup and recovery |
+| [docs/release-checklist.md](docs/release-checklist.md) | Every requirement with its proof |
+| [docs/api-examples.md](docs/api-examples.md) | Requests and responses |
+| [docs/deploy.md](docs/deploy.md) | Hosting the demo |
+| [DECISIONS.md](DECISIONS.md) | Architecture decisions and alternatives |
+| [DAILY_LOG.md](DAILY_LOG.md) | What was done when, and what was tested |
