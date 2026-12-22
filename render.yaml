@@ -10,7 +10,7 @@ services:
     healthCheckPath: /actuator/health/readiness
     autoDeployTrigger: checksPass
     envVars:
-      # Render asks for these two when the Blueprint is created. They never go in Git.
+      # Render asks for these two, and the Razorpay keys below, when the Blueprint is created. They never go in Git.
       - key: MEDIQ_DB_URL # Neon's "Java" connection string, with connection pooling off
         sync: false
       - key: MEDIQ_DEMO_PASSWORD # shared by all demo accounts, including the admin
@@ -21,11 +21,18 @@ services:
         generateValue: true
       - key: MEDIQ_SEED_DEMO_DATA
         value: "true"
-      # Demo checkout only: no real money and no provider keys.
+      # Razorpay Test Mode: the real checkout with test cards, no real money. The backend refuses live keys.
+      # Without a Razorpay account, use "fake" here and "true" for the simulator.
       - key: MEDIQ_PAYMENT_PROVIDER
-        value: fake
+        value: razorpay
       - key: MEDIQ_FAKE_SIMULATOR_ENABLED
-        value: "true"
+        value: "false"
+      - key: MEDIQ_RAZORPAY_KEY_ID # rzp_test_...
+        sync: false
+      - key: MEDIQ_RAZORPAY_KEY_SECRET
+        sync: false
+      - key: MEDIQ_RAZORPAY_WEBHOOK_SECRET
+        generateValue: true
       # No mail server in the free demo: in-app notifications work, emails are switched off.
       - key: MEDIQ_MAIL_ENABLED
         value: "false"
