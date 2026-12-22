@@ -14,6 +14,8 @@ import java.util.Optional;
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findFirstByAppointmentIdOrderByCreatedAtDesc(Long appointmentId);
 
+    long countByStatus(PaymentStatus status);
+
     List<Payment> findByAppointmentIdIn(Collection<Long> appointmentIds);
 
     Optional<Payment> findByAppointmentIdAndIdempotencyKey(Long appointmentId, String idempotencyKey);

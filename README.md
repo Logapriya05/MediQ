@@ -42,6 +42,8 @@ Architecture: a **modular monolith** (`auth`, `doctor`, `schedule`, `appointment
   never affects a booking. Moving or cancelling an appointment drops its queued reminders.
 * **Ownership:** patients see only their appointments, doctors only theirs, and a doctor's schedule is always
   the caller's own (the id comes from the JWT, never from the URL). Non-owners get 404, not 403.
+* **Monitoring:** health checks notice a stuck background job, one request id links a response to its log lines, and an
+  admin page shows traffic, latency and queues. See [Monitoring](#monitoring).
 * **Time zones:** weekly hours are stored in the doctor's local time; every slot is converted to a UTC instant
   for that specific date (DST-safe). All timestamps are `timestamptz`.
 
@@ -123,7 +125,7 @@ Free hosting on Render and Neon, set up by [render.yaml](render.yaml). Steps: [d
 
 ```bash
 cd backend
-./mvnw test     # 68 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
+./mvnw test     # 80 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
 npm run build   # TypeScript type-check + production build
 ```
@@ -131,6 +133,25 @@ npm run build   # TypeScript type-check + production build
 Testcontainers starts and removes the test database, so your demo data is never touched. To use an existing database
 instead, set `MEDIQ_TEST_DB_URL` as a real environment variable, for example to the `mediq_test` database that Docker
 Compose creates. The tests truncate every table in it.
+
+## Monitoring
+
+Log in as the admin and open **System** (`/admin/system`): health, requests and response times per minute for the last
+hour, business activity, background jobs, queues, memory and the busiest endpoints.
+
+![System page](docs/screenshots/admin_system.png)
+
+| URL on the backend | Who | Answers |
+|---|---|---|
+| `/actuator/health/liveness` | public | Is the process alive? |
+| `/actuator/health/readiness` | public | Can it take traffic? Used by Render |
+| `/actuator/health` | public; parts only for admins | Is everything it needs working (database, background jobs, disk)? `503` if not |
+| `/actuator/metrics` | admin token | Every Micrometer metric, e.g. `/actuator/metrics/hikaricp.connections.active` |
+
+**Logs:** each request writes one line, and every line written while handling it has the same `requestId` and `userId`.
+The id is also in the `X-Request-Id` response header and in error bodies, so a reported error can be found in the logs.
+Logs are plain text on your machine and JSON ([ECS](https://www.elastic.co/docs/reference/ecs)) in the Docker image; set
+`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs` to see JSON locally. Query strings, request bodies and email addresses are not in the request lines.
 
 ## Rate limits
 
@@ -156,7 +177,7 @@ Full examples: [docs/api-examples.md](docs/api-examples.md).
 | Appointments | `POST /appointments`, `GET /appointments`, `GET /appointments/{id}`, `POST /appointments/{id}/cancel`, `POST /appointments/{id}/reschedule` |
 | Payments | `POST /appointments/{id}/payment-order`, `GET /appointments/{id}/payment`, `POST /appointments/{id}/payment/sync`, `POST /payments/webhooks/{provider}` |
 | Doctor | `GET/PUT /doctor/schedule`, `GET/POST /doctor/schedule-exceptions`, `DELETE /doctor/schedule-exceptions/{id}`, `GET /doctor/appointments`, `POST /doctor/appointments/{id}/complete`, `POST /doctor/appointments/{id}/no-show`, `GET/PATCH /doctor/profile` |
-| Admin | `GET /admin/dashboard`, `GET /admin/doctors`, `POST /admin/doctors/{id}/approve`, `POST /admin/doctors/{id}/reject`, `GET /admin/appointments`, `POST /admin/appointments/{id}/retry-refund`, `GET /admin/audit-events` |
+| Admin | `GET /admin/dashboard`, `GET /admin/doctors`, `POST /admin/doctors/{id}/approve`, `POST /admin/doctors/{id}/reject`, `GET /admin/appointments`, `POST /admin/appointments/{id}/retry-refund`, `GET /admin/audit-events`, `GET /admin/system` |
 | Other | `GET /notifications`, `POST /notifications/{id}/read`, dev-only `POST /dev/fake-payments/{appointmentId}/simulate` |
 
 ## Environment variables

@@ -66,3 +66,19 @@ export interface Dashboard {
 }
 
 export interface NotificationDto { id: number; type: string; message: string; read: boolean; createdAt: string }
+
+export type JobState = 'WAITING' | 'OK' | 'FAILED' | 'STUCK'
+
+export interface SystemStatus {
+  status: string; components: Record<string, string>; startedAt: string
+  jobs: { name: string; state: JobState; lastStartedAt: string | null; error: string | null }[]
+  requests: {
+    succeeded: number; clientErrors: number; serverErrors: number; p50Ms: number | null; p95Ms: number | null
+    minutes: { start: string; succeeded: number; clientErrors: number; serverErrors: number; p95Ms: number | null }[]
+  }
+  endpoints: { method: string; route: string; count: number; serverErrors: number; averageMs: number }[]
+  resources: { heapUsedBytes: number; heapMaxBytes: number; dbConnectionsActive: number; dbConnectionsMax: number }
+  /** Null while the database is down. */
+  queues: { emailsDue: number; emailsFailed: number; refundsPending: number; refundsFailed: number } | null
+  last24h: Record<string, number> | null
+}

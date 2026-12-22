@@ -41,6 +41,10 @@ spring:
     serialization:
       write-dates-as-timestamps: false
 
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] " # text logs; the Docker image switches to JSON, which has requestId as a field
+
 server:
   port: ${PORT:${MEDIQ_SERVER_PORT:8080}}
 
@@ -51,11 +55,14 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,metrics # everything except health needs an admin token (SecurityConfig)
   endpoint:
     health:
+      # Anonymous callers see only UP or DOWN; an admin token also shows which part failed.
+      show-details: when-authorized
+      roles: ADMIN
       probes:
-        enabled: true
+        enabled: true # liveness and readiness leave the database out on purpose, see DECISIONS.md ADR-015
 
 mediq:
   jwt:

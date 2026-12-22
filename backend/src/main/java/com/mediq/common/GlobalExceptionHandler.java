@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -29,6 +31,7 @@ public class GlobalExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
         pd.setTitle(status.getReasonPhrase());
         pd.setProperty("code", code);
+        if (RequestContext.requestId() != null) pd.setProperty("requestId", RequestContext.requestId());
         return pd;
     }
 
@@ -74,9 +77,23 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    ProblemDetail handleUnexpected(Exception ex) {
-        // Log type + message only; request bodies may contain health information.
-        log.error("Unhandled error: {}", ex.toString());
-        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Unexpected server error");
+    ResponseEntity<ProblemDetail> handleUnexpected(Exception ex) {
+        // Spring's own web errors (unknown URL, wrong method or content type) know their status: they are not server faults.
+        if (ex instanceof ErrorResponse known && known.getStatusCode().is4xxClientError()) {
+            HttpStatus status = HttpStatus.valueOf(known.getStatusCode().value());
+            return ResponseEntity.status(status).headers(known.getHeaders()).body(problem(status, status.name(), status.getReasonPhrase()));
+        }
+        // Log type, message and our own code location only; request bodies may contain health information.
+        log.atError().addKeyValue("errorAt", location(ex)).log("Unhandled error at {}: {}", location(ex), ex.toString());
+        return ResponseEntity.internalServerError().body( problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Unexpected server error"));
+    }
+
+    /** The innermost MediQ frame, e.g. "AppointmentService.book:73". */
+    private static String location(Throwable ex) {
+        return Arrays.stream(ex.getStackTrace())
+                .filter(f -> f.getClassName().startsWith("com.mediq.") && !f.getClassName().contains("$$")) // $$: generated proxies
+                .findFirst()
+                .map(f -> f.getClassName().substring(f.getClassName().lastIndexOf('.') + 1) + "." + f.getMethodName() + ":" + f.getLineNumber())
+                .orElse("outside MediQ code");
     }
 }

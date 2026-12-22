@@ -94,3 +94,13 @@
   the whole site would be down while the backend wakes).
 * **Consequences:** the first request after 15 idle minutes waits for a start; the frontend explains the wait and retries
   reads, never writes. Client IPs for rate limits come from `CF-Connecting-IP`, because a visitor can fake `X-Forwarded-For`.
+
+## ADR-015 Monitoring inside the app; probes do not check the database
+* **Decision:** liveness and readiness cover only the process. The full `/actuator/health` adds the database and the
+  background jobs. An admin page shows recent traffic from a small in-memory history; there is no monitoring server.
+* **Why the probes leave the database out:** Render restarts a service whose health check fails. A restart does not repair
+  a database, it only adds a slow start to the outage.
+* **Alternatives:** Prometheus and Grafana (the usual choice for production, but two more servers do not fit the free
+  hosting); reading everything from Micrometer (it has totals since the start, no history).
+* **Consequences:** numbers are per instance and a restart clears them, except business activity, which comes from the
+  audit log. The page refreshes only on request, because an open tab that polls would keep the free demo awake.

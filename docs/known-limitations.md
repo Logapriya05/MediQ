@@ -9,6 +9,8 @@ Implemented and tested is listed in the README. These are **not** done yet:
 * **Rate limits** are counted in memory: each backend instance keeps its own count and a restart clears it. Running
   several instances needs a shared store such as Redis. Because wrong passwords are counted per account, someone can
   deliberately keep an account locked for up to 15 minutes at a time.
+* **Monitoring** keeps its numbers in memory: per instance and cleared by a restart. There are no alerts, and no Prometheus
+  or Grafana; Micrometer is already in place, so adding the Prometheus registry is the next step.
 * **Token lifecycle.** Access tokens only (2 h); no refresh tokens or server-side revocation. The token is kept
   in `localStorage`.
 * **Profile photos.** Doctor photos are static demo images; there is no upload feature (the old Prescripto app

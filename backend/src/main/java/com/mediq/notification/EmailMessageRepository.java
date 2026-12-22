@@ -18,6 +18,10 @@ public interface EmailMessageRepository extends JpaRepository<EmailMessage, Long
             order by m.nextAttemptAt, m.id""")
     List<Long> findDueIds(Instant now, Limit limit);
 
+    long countByStatus(EmailStatus status);
+
+    long countByStatusAndNextAttemptAtLessThanEqual(EmailStatus status, Instant now);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from EmailMessage m where m.id = :id")
     Optional<EmailMessage> findByIdForUpdate(Long id);
