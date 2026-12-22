@@ -104,3 +104,11 @@
   hosting); reading everything from Micrometer (it has totals since the start, no history).
 * **Consequences:** numbers are per instance and a restart clears them, except business activity, which comes from the
   audit log. The page refreshes only on request, because an open tab that polls would keep the free demo awake.
+
+## ADR-016 Stripe's hosted checkout page for the live demo
+* **Context:** the demo should show a real card page. Razorpay needs a PAN before it gives test keys.
+* **Decision:** `StripePaymentProvider` creates a Checkout Session as the provider order and the browser is redirected to
+  Stripe. On return the backend asks Stripe for the session; the return URL itself proves nothing. Webhooks are optional.
+* **Alternatives:** Stripe Elements inside our page (more frontend code, and card fields on our site).
+* **Consequences:** a session lives at least 30 minutes but a slot is held for 15, so a late payment is refunded
+  automatically. Without a webhook, a patient who pays and closes the tab is only confirmed at the next check.

@@ -57,7 +57,7 @@ public class PaymentService {
         this.refunds = refunds;
     }
 
-    public PaymentDto createOrder(CurrentUser caller, Long appointmentId, String idempotencyKey) {
+    public PaymentDto createOrder(CurrentUser caller, Long appointmentId, String idempotencyKey, String siteUrl) {
         // Step 1 (transaction): validate and reserve an internal payment record.
         Payment payment = tx.execute(status -> {
             Instant now = clock.instant();
@@ -83,25 +83,27 @@ public class PaymentService {
             return p;
         });
 
-        if (payment.getProviderOrderId() != null) return dto(payment);
+        if (payment.getProviderOrderId() != null) return withCheckoutUrl(payment);
 
         // Step 2 (no transaction): network call to the provider.
         PaymentProvider provider = provider(payment.getProvider());
         String orderId;
         try {
-            orderId = provider.createOrder(payment.getInternalReference(), toMinor(payment), payment.getCurrency());
+            orderId = provider.createOrder(payment.getInternalReference(), toMinor(payment), payment.getCurrency(),
+                    siteUrl + "/my-appointments?appointment=" + appointmentId);
         } catch (PaymentProviderException e) {
             throw providerUnavailable(e); // the payment stays CREATED; the next click tries again
         }
 
         // Step 3 (transaction): store the provider order id.
-        return tx.execute(status -> {
+        Payment ordered = tx.execute(status -> {
             Payment p = payments.findById(payment.getId()).orElseThrow();
             if (p.getProviderOrderId() == null) {
                 p.attachProviderOrder(orderId, clock.instant());
             }
-            return dto(p);
+            return p;
         });
+        return withCheckoutUrl(ordered);
     }
 
     public PaymentDto latestForAppointment(CurrentUser caller, Long appointmentId) {
@@ -257,7 +259,17 @@ public class PaymentService {
     }
 
     private PaymentDto dto(Payment p) {
-        return PaymentDto.from(p, provider(p.getProvider()).checkoutKey());
+        return PaymentDto.from(p, provider(p.getProvider()).checkoutKey(), null);
+    }
+
+    /** May call the provider, so never inside a transaction. */
+    private PaymentDto withCheckoutUrl(Payment p) {
+        PaymentProvider provider = provider(p.getProvider());
+        try {
+            return PaymentDto.from(p, provider.checkoutKey(), provider.checkoutUrl(p.getProviderOrderId()));
+        } catch (PaymentProviderException e) {
+            throw providerUnavailable(e);
+        }
     }
 
     PaymentProvider provider(String name) { return providers.get(name); }

@@ -39,7 +39,7 @@ class PaymentWebhookIT extends IntegrationTestBase {
         User doctor = doctor("doc@test");
         patient = patient("p@test");
         appointment = appointments.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(11, 0), null));
-        order = payments.createOrder(as(patient), appointment.id(), "idem-1");
+        order = payments.createOrder(as(patient), appointment.id(), "idem-1", "http://localhost:5173");
     }
 
     private String event(String id, String type, long amountMinor, String currency) {
@@ -61,7 +61,7 @@ class PaymentWebhookIT extends IntegrationTestBase {
     void serverDecidesAmountAndOrderCreationIsIdempotent() {
         assertThat(order.amount()).isEqualByComparingTo("500.00");
         assertThat(order.status()).isEqualTo(PaymentStatus.PENDING);
-        PaymentDto again = payments.createOrder(as(patient), appointment.id(), "idem-1");
+        PaymentDto again = payments.createOrder(as(patient), appointment.id(), "idem-1", "http://localhost:5173");
         assertThat(again.id()).isEqualTo(order.id());
         assertThat(again.providerOrderId()).isEqualTo(order.providerOrderId());
     }

@@ -7,7 +7,7 @@
 | Database | Neon PostgreSQL | 1 GB, 100 compute hours a month, sleeps after 5 minutes idle, does not expire |
 
 Render has a free PostgreSQL too, but it expires after 30 days, so the database is on Neon.
-[`render.yaml`](../render.yaml) describes both Render services. Payments use the built-in fake provider: no real money and no provider keys.
+[`render.yaml`](../render.yaml) describes both Render services. Payments use Stripe in **test mode**: the real checkout page with test cards, and no real money.
 
 ## 1. Create the database (Neon)
 
@@ -22,16 +22,21 @@ The string contains the database password. Paste it only into Render.
 
 1. Sign up at <https://dashboard.render.com> with GitHub and give Render access to the `MediQ` repository.
 2. Click **New > Blueprint**, connect `MediQ`, and keep the branch `main`.
-3. Fill in the two values it asks for:
+3. Fill in the three values it asks for:
    * `MEDIQ_DB_URL`: the string from Neon.
    * `MEDIQ_DEMO_PASSWORD`: a new password for the demo accounts. One of them is the admin, so do not reuse a personal
      password or the `Demo@12345` from this public repository.
-4. Click **Deploy Blueprint**. The first build takes several minutes. Render generates the JWT and webhook secrets itself.
+   * `MEDIQ_STRIPE_SECRET_KEY`: the **test** secret key (`sk_test_...`) from the
+     [Stripe Dashboard](https://dashboard.stripe.com/test/apikeys). The backend refuses live keys. To run without Stripe,
+     first set `MEDIQ_PAYMENT_PROVIDER` to `fake` and `MEDIQ_FAKE_SIMULATOR_ENABLED` to `"true"` in `render.yaml`.
+4. Click **Deploy Blueprint**. The first build takes several minutes. Render generates the JWT secret itself.
 
 ## 3. Check it
 
 1. Open the `mediq-web` service in Render and click its URL (`https://mediq-web….onrender.com`).
-2. Log in as `asha@mediq.demo` with your demo password, book a slot, then **Pay online** > **Pay (test success)**.
+2. Log in as `asha@mediq.demo` with your demo password, book a slot, then **Pay online**. On Stripe's page
+   use the test card `4000 0035 6000 0008` (India) or `4242 4242 4242 4242`, any future expiry date and any CVC
+   ([all test cards](https://docs.stripe.com/testing)).
    The appointment should become confirmed.
 
 The other demo accounts are listed in the [README](../README.md#demo-accounts-synthetic-only-when-mediq_seed_demo_datatrue).
@@ -49,10 +54,18 @@ Merges to `main` redeploy automatically once CI passes.
 * **Visitors share the demo.** Anyone with the demo password can log in as admin and see names that visitors registered with.
   Do not enter real patient data.
 
+## Stripe webhooks (optional)
+
+Payments work without this step, because the backend asks Stripe for the result when the patient comes back to the site.
+A webhook also covers a patient who pays and then closes the tab. Add an endpoint in the Stripe Dashboard (test mode) for
+`https://<mediq-api address>/api/v1/payments/webhooks/stripe` with the events listed in the
+[README](../README.md#stripe-test-mode), and put its signing secret in `MEDIQ_STRIPE_WEBHOOK_SECRET` on Render.
+
 ## If something goes wrong
 
 | Symptom | Fix |
 |---|---|
+| Backend log says `MEDIQ_PAYMENT_PROVIDER=stripe needs MEDIQ_STRIPE_SECRET_KEY` | Add the Stripe test key under `mediq-api` > **Environment**. |
 | Backend log says `Driver ... claims to not accept jdbcUrl` or `'url' must start with "jdbc"` | `MEDIQ_DB_URL` is not the **Java** string. Copy it again and change it under `mediq-api` > **Environment**. |
 | Migration or lock errors in the backend log | The host contains `-pooler`. Turn connection pooling off in Neon and copy the string again. |
 | Site loads but data never appears | Under `mediq-web` > **Environment**, `VITE_API_BASE_URL` must be the `mediq-api` URL, starting with `https://` and with no slash at the end. Correct it, then **Manual Deploy**. |
