@@ -7,7 +7,7 @@ before using MediQ with real patients.
 | Data | Kept for | Then | Why |
 |---|---|---|---|
 | Visit reason and cancellation reason (health information) | 365 days after the appointment | Text cleared | Needed for the visit and follow-ups, not later |
-| In-app notifications, finished emails, payment webhook events | 90 days | Deleted | Only useful while the appointment is current. Razorpay repeats a webhook for 24 hours at most |
+| In-app notifications, finished emails, payment webhook events | 90 days | Deleted | Only useful while the appointment is current. Providers repeat a webhook for a few days at most |
 | Audit events | 730 days | Deleted | To look into disputes and misuse |
 | Patient account that stays disabled | 180 days after it was disabled | Name, email, password, phone, address, date of birth and visit reasons erased | Leaves time to undo a mistake |
 | Appointments and payments (times, amounts, statuses) | Not deleted | | Records of what was booked and paid |

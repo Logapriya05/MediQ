@@ -68,7 +68,7 @@ intervals until the order is 24 hours old. A capture it finds goes through the s
 the appointment, or is refunded if the hold has expired. "The provider did not answer" is never treated as "not paid":
 such an order is asked about again, for up to 7 days, and then left to a person (`PAYMENT_RECONCILIATION_GAVE_UP`).
 
-Calls to Razorpay have timeouts (10 s to connect, 20 s to answer) and a Resilience4j circuit breaker: when half of the
+Calls to Stripe and Razorpay have timeouts (10 s to connect, 20 s to answer) and one Resilience4j circuit breaker per provider: when half of the
 last 10 calls failed, further calls fail at once for 30 seconds instead of each holding a thread. Refused requests (4xx)
 do not count.
 

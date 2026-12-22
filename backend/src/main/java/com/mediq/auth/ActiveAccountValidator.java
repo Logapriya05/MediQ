@@ -12,7 +12,7 @@ import org.springframework.transaction.TransactionException;
 
 /**
  * Rejects tokens of disabled accounts, so disabling takes effect on the next request instead of when the token expires.
- * Costs one primary-key lookup per authenticated request (DECISIONS.md, ADR-018).
+ * Costs one primary-key lookup per authenticated request (DECISIONS.md, ADR-019).
  */
 @Component
 public class ActiveAccountValidator implements OAuth2TokenValidator<Jwt> {

@@ -61,7 +61,7 @@ public class RazorpayPaymentProvider implements PaymentProvider {
     @Override public String checkoutKey() { return config.keyId(); }
 
     @Override
-    public String createOrder(String internalReference, long amountMinor, String currency) {
+    public String createOrder(String internalReference, long amountMinor, String currency, String returnUrl) {
         JsonNode order = call("create order", () -> http.post().uri("/v1/orders")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("amount", amountMinor, "currency", currency, "receipt", internalReference,

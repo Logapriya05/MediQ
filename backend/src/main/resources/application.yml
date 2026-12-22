@@ -79,7 +79,7 @@ mediq:
     availability-max-days: 14
     expiry-sweep-ms: 60000
   payments:
-    # "fake" (offline test checkout) or "razorpay" (Test Mode keys required)
+    # "fake" (offline test checkout), "stripe" or "razorpay" (both need test mode keys)
     provider: ${MEDIQ_PAYMENT_PROVIDER:fake}
     refund-sweep-ms: 10000
     reconcile-sweep-ms: 60000
@@ -88,6 +88,10 @@ mediq:
       key-id: ${MEDIQ_RAZORPAY_KEY_ID:}
       key-secret: ${MEDIQ_RAZORPAY_KEY_SECRET:}
       webhook-secret: ${MEDIQ_RAZORPAY_WEBHOOK_SECRET:}
+    stripe:
+      base-url: https://api.stripe.com
+      secret-key: ${MEDIQ_STRIPE_SECRET_KEY:}
+      webhook-secret: ${MEDIQ_STRIPE_WEBHOOK_SECRET:} # optional: payments also work without webhooks
     fake:
       webhook-secret: ${MEDIQ_FAKE_WEBHOOK_SECRET:dev-only-webhook-secret}
       # Lets the UI act as the "provider" in local demos. Must be false in production.

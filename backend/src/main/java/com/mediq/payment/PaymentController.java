@@ -1,6 +1,7 @@
 package com.mediq.payment;
 
 import com.mediq.auth.CurrentUser;
+import com.mediq.common.MediqProperties;
 import com.mediq.common.RateLimited;
 import com.mediq.payment.PaymentDtos.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,8 +14,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class PaymentController {
     private final PaymentService service;
+    private final String appUrl;
 
-    public PaymentController(PaymentService service) { this.service = service; }
+    public PaymentController(PaymentService service, MediqProperties props) {
+        this.service = service;
+        this.appUrl = props.mail().appUrl();
+    }
 
     @PostMapping("/appointments/{appointmentId}/payment-order")
     @RateLimited(name = "payment-order", limit = 10, windowSeconds = 60)
@@ -22,10 +27,12 @@ public class PaymentController {
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentDto createOrder(@PathVariable Long appointmentId,
                                   @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                  // The site to return to. A foreign Origin never gets here: the CORS filter refuses it.
+                                  @RequestHeader(value = "Origin", required = false) String origin,
                                   Authentication auth) {
         String key = idempotencyKey == null || idempotencyKey.isBlank() ? null
                 : idempotencyKey.trim().substring(0, Math.min(idempotencyKey.trim().length(), 100));
-        return service.createOrder(CurrentUser.from(auth), appointmentId, key);
+        return service.createOrder(CurrentUser.from(auth), appointmentId, key, origin == null ? appUrl : origin);
     }
 
     @GetMapping("/appointments/{appointmentId}/payment")

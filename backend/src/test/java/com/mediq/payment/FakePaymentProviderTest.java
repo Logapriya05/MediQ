@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FakePaymentProviderTest {
     private final FakePaymentProvider provider = new FakePaymentProvider(
             new MediqProperties(null, null, null,
-                    new MediqProperties.Payments("fake", 1000, 1000, new MediqProperties.Payments.Fake("test-secret", true), null), null, null, null, null),
+                    new MediqProperties.Payments("fake", 1000, 1000, new MediqProperties.Payments.Fake("test-secret", true), null, null), null, null, null, null),
             new ObjectMapper());
 
     private static final String BODY = """

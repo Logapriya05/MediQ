@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { api, errorMessage } from '../api'
 import { useApi } from '../useApi'
@@ -38,22 +39,41 @@ export default function MyAppointments() {
       // Same key for retries of the same appointment => the server returns the same order.
       const payment = await api.post<Payment>(`/api/v1/appointments/${a.id}/payment-order`, {}, { 'Idempotency-Key': `appt-${a.id}` })
       if (payment.provider === 'razorpay') await payWithRazorpay(a, payment)
+      else if (payment.checkoutUrl) window.location.assign(payment.checkoutUrl) // comes back with ?checkout=
+      else if (payment.provider === 'stripe') await checkPayment(a.id, true) // already paid, or the page has expired
       else setPaying({ appt: a, payment })
     } catch (e) { toast.error(errorMessage(e)); list.reload() } finally { setBusyId(null) }
   }
 
   const payWithRazorpay = async (a: Appointment, payment: Payment) => {
     const submitted = await openRazorpay(payment, { description: `${a.doctorName}, ${fmtDateTime(a.startAt, a.doctorTimezone)}`, user })
-    // Whatever checkout told the browser is not trusted: the backend asks Razorpay itself.
+    await checkPayment(a.id, submitted)
+  }
+
+  /** Whatever checkout told the browser is not trusted: the backend asks the payment provider itself. */
+  const checkPayment = async (id: number, submitted: boolean) => {
     for (let i = 0; i < (submitted ? 10 : 1); i++) {
       if (i > 0) await sleep(1500)
-      await api.post(`/api/v1/appointments/${a.id}/payment/sync`)
-      const latest = await api.get<Appointment>(`/api/v1/appointments/${a.id}`)
+      await api.post(`/api/v1/appointments/${id}/payment/sync`)
+      const latest = await api.get<Appointment>(`/api/v1/appointments/${id}`)
       replace(latest)
       if (latest.status === 'CONFIRMED') { toast.success('Payment verified. Appointment confirmed!'); return }
     }
-    toast.info(submitted ? 'Razorpay has not confirmed this payment yet. Refresh in a moment.' : 'Payment not completed. Your slot is still held.')
+    toast.info(submitted ? 'This payment is not confirmed yet. Refresh in a moment.' : 'Payment not completed. You can try again while your slot is held.')
   }
+
+  // Back from the provider's own payment page.
+  const [params, setParams] = useSearchParams()
+  const returnHandled = useRef(false)
+  useEffect(() => {
+    const id = Number(params.get('appointment'))
+    const checkout = params.get('checkout')
+    if (!id || !checkout || !list.data || returnHandled.current) return
+    returnHandled.current = true
+    setParams({}, { replace: true })
+    setBusyId(id)
+    checkPayment(id, checkout === 'done').catch(e => toast.error(errorMessage(e))).finally(() => setBusyId(null))
+  })
 
   const cancel = async (a: Appointment) => {
     if (!window.confirm('Cancel this appointment?')) return

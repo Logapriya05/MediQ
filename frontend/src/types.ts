@@ -45,7 +45,7 @@ export interface Appointment {
 export interface Payment {
   id: number; appointmentId: number; provider: string; providerOrderId: string | null
   amount: number; currency: string; status: PaymentStatus; refundedAt: string | null; updatedAt: string
-  checkoutKey: string | null
+  checkoutKey: string | null; checkoutUrl: string | null
 }
 
 export interface ScheduleRule { weekday: number; startTime: string; endTime: string; slotDurationMinutes: number }

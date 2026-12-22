@@ -25,7 +25,7 @@ import java.time.Instant;
 public class PaymentReconciler {
     private static final Logger log = LoggerFactory.getLogger(PaymentReconciler.class);
     static final Duration FIRST_CHECK = Duration.ofMinutes(2);
-    /** After this, "not paid" is final. Razorpay retries webhooks for 24 hours and settles payments much sooner. */
+    /** After this, "not paid" is final. A Stripe session expires after 31 minutes; Razorpay retries webhooks for 24 hours. */
     static final Duration WINDOW = Duration.ofHours(24);
     /** If the provider never gave an answer at all, stop here and leave it to a person. */
     static final Duration GIVE_UP = Duration.ofDays(7);

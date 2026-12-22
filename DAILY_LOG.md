@@ -64,14 +64,15 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 
 ## 2026-12-22 — Remaining Phase 2 features
 
-* Payment reconciliation job and a circuit breaker around Razorpay calls (V5 migration).
+* Payment reconciliation job and a circuit breaker around Stripe and Razorpay calls (V5 migration).
 * Admin pages **Users** (search, disable, enable) and **Settings** (booking rules, specialties).
 * Retention policy (docs/data-retention.md) and the daily job that applies it.
 * End-to-end time zone tests with doctors in New York and Auckland, including both clock changes.
 * First frontend tests, also run in CI.
 * Fixed: a payment that Razorpay already refunded could have confirmed an appointment; the slot picker could show a day twice
   or skip one around a clock change; leave was read in the computer's time zone instead of the doctor's.
-* 104 backend and 36 frontend tests pass. Checked in the running app with a browser. **Not tested:** the real Razorpay sandbox.
+* 116 backend and 37 frontend tests pass. Checked in the running app with a browser. **Not tested:** the real Razorpay sandbox,
+  and reconciliation against the real Stripe API (only against a stub).
 
 **Next task**
 * Put the live demo online (docs/deploy.md); needs the owner's Neon and Render sign-ins.

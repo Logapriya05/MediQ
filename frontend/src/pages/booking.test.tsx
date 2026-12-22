@@ -68,7 +68,7 @@ describe('my appointments', () => {
   const base = () => ({
     'GET /api/v1/me': me('PATIENT'), 'GET /api/v1/booking-policy': policy,
     'GET /api/v1/appointments': () => page(current), 'GET /api/v1/appointments/7': () => current,
-    'POST /api/v1/appointments/7/payment-order': { id: 1, appointmentId: 7, provider: 'fake', providerOrderId: 'order_1', amount: 500, currency: 'INR', status: 'PENDING', checkoutKey: null },
+    'POST /api/v1/appointments/7/payment-order': { id: 1, appointmentId: 7, provider: 'fake', providerOrderId: 'order_1', amount: 500, currency: 'INR', status: 'PENDING', checkoutKey: null, checkoutUrl: null },
   })
   beforeEach(() => { current = appointment() })
 
@@ -86,6 +86,16 @@ describe('my appointments', () => {
     expect(screen.queryByRole('button', { name: 'Pay online' })).not.toBeInTheDocument()
     // The same key every time, so a double click cannot create two orders.
     expect(backend.sent('POST', '/api/v1/appointments/7/payment-order')[0].headers['Idempotency-Key']).toBe('appt-7')
+  })
+
+  it('asks the backend for the result when the patient returns from Stripe\'s page', async () => {
+    const backend = fakeBackend({
+      ...base(),
+      'POST /api/v1/appointments/7/payment/sync': () => { current = appointment({ status: 'CONFIRMED', paymentStatus: 'CAPTURED' }); return {} },
+    })
+    openApp('/my-appointments?appointment=7&checkout=done', { signedIn: true })
+    expect(await screen.findByText('confirmed')).toBeInTheDocument()
+    expect(backend.sent('POST', '/api/v1/appointments/7/payment/sync')).toHaveLength(1)
   })
 
   it('cancels only after the patient confirms', async () => {

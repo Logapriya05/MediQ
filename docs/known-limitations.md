@@ -2,11 +2,12 @@
 
 Implemented and tested is listed in the README. These are **not** done yet:
 
-* **Live payments.** Razorpay works in Test Mode only; live keys are refused at startup.
-* **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown.
+* **Live payments.** Stripe and Razorpay work in test mode only; live keys are refused at startup.
+* **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown;
+  refunds made in the Stripe dashboard are not noticed.
 * **Real Razorpay sandbox.** The adapter, webhooks, refunds and reconciliation are tested against a stub of Razorpay's API.
   They have not been run against the real sandbox, which needs the owner's test keys.
-* **Reconciliation** asks about orders for 24 hours. If creating an order times out, Razorpay may keep an unused order;
+* **Reconciliation** asks about orders for 24 hours. If creating an order times out, the provider may keep an unused order;
   nobody can pay it, so it is not cleaned up.
 * **Rate limits** are counted in memory: each backend instance keeps its own count and a restart clears it. Running
   several instances needs a shared store such as Redis. Because wrong passwords are counted per account, someone can

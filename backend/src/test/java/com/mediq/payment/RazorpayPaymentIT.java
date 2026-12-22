@@ -107,7 +107,7 @@ class RazorpayPaymentIT extends IntegrationTestBase {
         User doctor = doctor("doc@test");
         patient = patient("p@test");
         appointment = appointments.book(as(patient), new BookAppointmentRequest(doctor.getId(), tomorrowAt(11, 0), null));
-        order = payments.createOrder(as(patient), appointment.id(), "idem-1");
+        order = payments.createOrder(as(patient), appointment.id(), "idem-1", "http://localhost:5173");
     }
 
     private static String paymentEntity(String status, long amount) {
