@@ -20,7 +20,9 @@ What exists already: Neon keeps the change history of the free plan for 6 hours,
 from last week, and not the loss of the Neon account. So also take a dump before every migration, and once a week if the data matters.
 
 Without a dump, Neon can also hold one manual snapshot on the free plan (Backup & Restore > Create). It does not expire, but it is lost with
-the Neon account. The live database has one, taken 2026-12-22 after migration V6; restoring it has not been tried.
+the Neon account. The live database has one, taken 2026-12-22 after migration V6. On 2026-12-23 it was restored
+into a separate branch (Restore > Multi-step restore, which leaves the live branch unchanged). The row counts of users, appointments, payments,
+doctor hours, notifications, audit events and migrations matched the live database. The backend was not started on that copy.
 
 Taking a dump:
 
