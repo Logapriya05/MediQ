@@ -17,6 +17,7 @@ erDiagram
     appointments ||--o{ email_messages : "is about"
     users ||--o{ email_messages : "receives"
     users ||--o{ notifications : "receives"
+    users ||--o{ notification_deliveries : "is to receive"
     users |o--o{ audit_events : "acts (empty = system)"
 
     users {
@@ -107,6 +108,15 @@ erDiagram
         varchar status "PENDING, SENT, SKIPPED, FAILED"
         int attempts
         varchar last_error
+    }
+    notification_deliveries {
+        bigint id PK
+        bigint user_id FK
+        varchar message
+        varchar status "PENDING, DELIVERED, FAILED"
+        int attempts "failed ones"
+        varchar last_error
+        timestamptz delivered_at
     }
     notifications {
         bigint id PK

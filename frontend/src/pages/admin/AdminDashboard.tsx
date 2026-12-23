@@ -2,6 +2,7 @@ import { api } from '../../api'
 import { useApi } from '../../useApi'
 import type { Dashboard } from '../../types'
 import { ErrorBox, Loading } from '../../components/States'
+import PageTitle from '../../components/PageTitle'
 
 export default function AdminDashboard() {
   const { data, error, loading, reload } = useApi(() => api.get<Dashboard>('/api/v1/admin/dashboard'), [])
@@ -13,15 +14,15 @@ export default function AdminDashboard() {
   ]
   return (
     <div>
-      <h1 className='text-xl font-medium mb-4'>Dashboard</h1>
-      <div className='grid grid-cols-2 md:grid-cols-3 gap-4'>
+      <PageTitle title='Dashboard' className='text-xl font-medium mb-4' />
+      <dl className='grid grid-cols-2 md:grid-cols-3 gap-4'>
         {tiles.map(([label, value]) => (
-          <div key={label} className='card p-5 border-primary-border'>
-            <p className='text-3xl font-semibold text-primary-dark'>{value}</p>
-            <p className='text-zinc-500 text-sm'>{label}</p>
+          <div key={label} className='card p-5 border-primary-border flex flex-col'>
+            <dd className='text-3xl font-semibold text-primary-dark'>{value}</dd>
+            <dt className='text-zinc-500 text-sm'>{label}</dt>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   )
 }

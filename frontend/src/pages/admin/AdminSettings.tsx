@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'react-toastify'
-import { api, errorMessage } from '../../api'
+import { api } from '../../api'
+import { toastError } from '../../notify'
 import { useApi } from '../../useApi'
 import type { BookingPolicy, Specialty } from '../../types'
 import { ErrorBox, Loading } from '../../components/States'
+import PageTitle from '../../components/PageTitle'
 
 const RULES: { key: keyof BookingPolicy; label: string; hint: string; min: number; max: number }[] = [
   { key: 'paymentHoldMinutes', label: 'Minutes to pay', hint: 'An unpaid slot is released after this time.', min: 5, max: 120 },
@@ -14,7 +16,7 @@ const RULES: { key: keyof BookingPolicy; label: string; hint: string; min: numbe
 export default function AdminSettings() {
   return (
     <div className='space-y-10'>
-      <h1 className='text-xl font-medium'>Settings</h1>
+      <PageTitle title='Settings' className='text-xl font-medium' />
       <BookingRules />
       <Specialties />
     </div>
@@ -42,7 +44,7 @@ function BookingRules() {
         paymentHoldMinutes: Number(form.paymentHoldMinutes), cancellationCutoffHours: Number(form.cancellationCutoffHours), maxReschedules: Number(form.maxReschedules),
       }))
       toast.success('Booking rules saved')
-    } catch (err) { toast.error(errorMessage(err)) } finally { setBusy(false) }
+    } catch (err) { toastError(err) } finally { setBusy(false) }
   }
 
   return (
@@ -79,7 +81,7 @@ function Specialties() {
   const run = async (work: () => Promise<unknown>, done: string) => {
     setBusy(true)
     try { await work(); toast.success(done); await list.reload(); return true }
-    catch (e) { toast.error(errorMessage(e)); return false } finally { setBusy(false) }
+    catch (e) { toastError(e); return false } finally { setBusy(false) }
   }
   const add = async (e: FormEvent) => {
     e.preventDefault()
@@ -105,7 +107,7 @@ function Specialties() {
             <li key={s.id} className='p-3'>
               {editing?.id === s.id ? (
                 <form onSubmit={rename} className='flex flex-wrap items-center gap-3'>
-                  <input autoFocus className='border rounded p-1.5 flex-1 min-w-40' aria-label={`New name for ${s.name}`} required maxLength={80} value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} />
+                  <input autoFocus className='input !w-auto flex-1 min-w-40' aria-label={`New name for ${s.name}`} required maxLength={80} value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} />
                   <button className='text-primary underline' disabled={busy}>Save</button>
                   <button type='button' className='text-zinc-600 underline' onClick={() => setEditing(null)}>Cancel</button>
                 </form>
@@ -113,7 +115,7 @@ function Specialties() {
                 <div className='flex items-center gap-4'>
                   <span className='flex-1'>{s.name}</span>
                   <button className='text-primary underline' aria-label={`Rename ${s.name}`} onClick={() => setEditing(s)}>Rename</button>
-                  <button className='text-red-600 underline' aria-label={`Delete ${s.name}`} disabled={busy} onClick={() => remove(s)}>Delete</button>
+                  <button className='text-red-700 underline' aria-label={`Delete ${s.name}`} disabled={busy} onClick={() => remove(s)}>Delete</button>
                 </div>
               )}
             </li>
@@ -121,7 +123,7 @@ function Specialties() {
         </ul>
       )}
       <form onSubmit={add} className='flex flex-wrap gap-3 mt-3 text-sm'>
-        <input className='border rounded p-2 min-w-60' aria-label='New speciality' placeholder='New speciality, e.g. Cardiologist' required maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+        <input className='input !w-auto min-w-60' aria-label='New speciality' placeholder='New speciality, e.g. Cardiologist' required maxLength={80} value={name} onChange={e => setName(e.target.value)} />
         <button className='btn-outline' disabled={busy}>Add</button>
       </form>
     </section>

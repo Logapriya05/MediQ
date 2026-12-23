@@ -36,7 +36,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 4 # expiry, refunds, reconciliation and email each get a thread, so a slow provider or mail server delays only its own job
+        size: 4 # the slow jobs (expiry, refunds, reconciliation, email) each get a thread, so a slow provider or mail server delays only its own job
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -104,6 +104,8 @@ mediq:
     app-url: ${MEDIQ_APP_URL:http://localhost:${MEDIQ_DEV_PORT:5173}} # base of the links inside emails
     reminder-hours: ${MEDIQ_REMINDER_HOURS:24,2}
     sweep-ms: 10000
+  notifications:
+    sweep-ms: 30000 # retries only; a message is normally delivered right after the change
   retention: # what is deleted and why: docs/data-retention.md. No period may be shorter than 30 days.
     enabled: ${MEDIQ_RETENTION_ENABLED:true}
     sweep-ms: 86400000

@@ -80,10 +80,12 @@ Diagrams: [architecture.md](architecture.md). The booking guarantee: [double-boo
 ### notification
 
 * **Does:** in-app messages and emails.
-* **Classes:** `NotificationService` (runs after commit in its own transaction), `EmailOutbox` (writes the email row in the
+* **Classes:** `NotificationService` (stores the message in the caller's transaction), `NotificationDeliverer` (puts it into the user's list
+  after the commit, repeats failures), `EmailOutbox` (writes the email row in the
   appointment's transaction), `EmailSender` (sends later, with retries).
-* **Why two ways:** losing an in-app message is acceptable. A confirmation email must not get lost, so its row commits together with the
-  booking. This is the *transactional outbox* pattern. An email can arrive twice after a crash.
+* **Why an outbox:** a message must not get lost, and a failed delivery must not undo the booking. So the row "to deliver" commits together
+  with the booking, and the delivery happens afterwards. This is the *transactional outbox* pattern. An in-app message arrives exactly
+  once, because message and mark are saved in one transaction. An email can arrive twice after a crash.
 
 ### audit, admin, monitoring, retention
 

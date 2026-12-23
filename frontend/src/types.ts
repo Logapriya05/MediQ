@@ -86,7 +86,7 @@ export interface SystemStatus {
   endpoints: { method: string; route: string; count: number; serverErrors: number; averageMs: number }[]
   resources: { heapUsedBytes: number; heapMaxBytes: number; dbConnectionsActive: number; dbConnectionsMax: number }
   /** Null while the database is down. */
-  queues: { emailsDue: number; emailsFailed: number; refundsPending: number; refundsFailed: number } | null
+  queues: { emailsDue: number; emailsFailed: number; messagesDue: number; messagesFailed: number; refundsPending: number; refundsFailed: number } | null
   last24h: Record<string, number> | null
   /** Outcome -> count since the last restart. */
   business: { bookings: Record<string, number>; bookingAverageMs: number; payments: Record<string, number>; webhooks: Record<string, number> }
