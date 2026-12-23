@@ -6,6 +6,7 @@ import type { Appointment, Payment } from '../types'
 import { fmtDateTime, fmtMoney, fmtTime } from '../format'
 import StatusBadge from '../components/StatusBadge'
 import { ErrorBox, Loading } from '../components/States'
+import PageTitle from '../components/PageTitle'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return <div className='sm:flex gap-4 py-2.5 border-b last:border-0'><dt className='w-44 text-zinc-500'>{label}</dt><dd className='text-zinc-800'>{children}</dd></div>
@@ -27,7 +28,7 @@ export default function AppointmentDetail() {
   return (
     <div className='max-w-2xl mt-8 text-sm'>
       <Link to='/my-appointments' className='text-primary underline'>← My appointments</Link>
-      <h1 className='text-xl font-medium text-zinc-800 mt-4'>Appointment #{a.id}</h1>
+      <PageTitle title={`Appointment #${a.id}`} className='text-xl font-medium text-zinc-800 mt-4' />
       <div className='mt-2'><StatusBadge status={a.status} /></div>
 
       <dl className='card px-4 mt-5'>

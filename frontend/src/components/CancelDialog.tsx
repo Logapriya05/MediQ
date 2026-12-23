@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'react-toastify'
-import { api, errorMessage } from '../api'
+import { api } from '../api'
+import { toastError } from '../notify'
 import type { Appointment, BookingPolicy } from '../types'
 import { fmtDateTime } from '../format'
 import Modal from './Modal'
@@ -19,7 +20,7 @@ export default function CancelDialog({ appt, policy, by, onDone }: {
       const a = await api.post<Appointment>(`/api/v1/appointments/${appt.id}/cancel`, { reason: reason.trim() || `Cancelled by ${by}` })
       toast.success(paid ? `Appointment cancelled. ${by === 'patient' ? 'Your' : 'The patient\'s'} refund is on its way.` : 'Appointment cancelled')
       onDone(a)
-    } catch (e) { toast.error(errorMessage(e)); setBusy(false) }
+    } catch (e) { toastError(e); setBusy(false) }
   }
 
   return (

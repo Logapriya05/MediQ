@@ -3,8 +3,10 @@ package com.mediq.monitoring;
 import com.mediq.common.BusinessMetrics;
 import com.mediq.audit.AuditEventRepository;
 import com.mediq.monitoring.BackgroundJobs.Job;
+import com.mediq.notification.DeliveryStatus;
 import com.mediq.notification.EmailMessageRepository;
 import com.mediq.notification.EmailStatus;
+import com.mediq.notification.NotificationDeliveryRepository;
 import com.mediq.payment.PaymentRepository;
 import com.mediq.payment.PaymentStatus;
 import io.micrometer.core.instrument.Gauge;
@@ -39,25 +41,28 @@ public class SystemStatusController {
     public record Business(Map<String, Long> bookings, long bookingAverageMs, Map<String, Long> payments, Map<String, Long> webhooks) {}
     public record Endpoint(String method, String route, long count, long serverErrors, long averageMs) {}
     public record Resources(long heapUsedBytes, long heapMaxBytes, long dbConnectionsActive, long dbConnectionsMax) {}
-    public record Queues(long emailsDue, long emailsFailed, long refundsPending, long refundsFailed) {}
+    public record Queues(long emailsDue, long emailsFailed, long messagesDue, long messagesFailed,
+                         long refundsPending, long refundsFailed) {}
 
     private final HealthEndpoint health;
     private final BackgroundJobs jobs;
     private final RequestStats requests;
     private final MeterRegistry meters;
     private final EmailMessageRepository emails;
+    private final NotificationDeliveryRepository messages;
     private final PaymentRepository payments;
     private final AuditEventRepository audit;
     private final Clock clock;
 
     public SystemStatusController(HealthEndpoint health, BackgroundJobs jobs, RequestStats requests, MeterRegistry meters,
-                                  EmailMessageRepository emails, PaymentRepository payments, AuditEventRepository audit,
-                                  Clock clock) {
+                                  EmailMessageRepository emails, NotificationDeliveryRepository messages,
+                                  PaymentRepository payments, AuditEventRepository audit, Clock clock) {
         this.health = health;
         this.jobs = jobs;
         this.requests = requests;
         this.meters = meters;
         this.emails = emails;
+        this.messages = messages;
         this.payments = payments;
         this.audit = audit;
         this.clock = clock;
@@ -119,6 +124,7 @@ public class SystemStatusController {
     private Queues queues() {
         return new Queues(emails.countByStatusAndNextAttemptAtLessThanEqual(EmailStatus.PENDING, clock.instant()),
                 emails.countByStatus(EmailStatus.FAILED),
+                messages.countByStatus(DeliveryStatus.PENDING), messages.countByStatus(DeliveryStatus.FAILED),
                 payments.countByStatus(PaymentStatus.REFUND_PENDING), payments.countByStatus(PaymentStatus.REFUND_FAILED));
     }
 

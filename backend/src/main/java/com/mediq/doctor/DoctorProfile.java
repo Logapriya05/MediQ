@@ -73,9 +73,11 @@ public class DoctorProfile {
         this.timezone = timezone;
     }
 
+    public boolean isApproved() { return approvalStatus == ApprovalStatus.APPROVED; }
+
     /** Patients can see this doctor: approved by an admin AND the account is not disabled. */
     public boolean isListed() {
-        return approvalStatus == ApprovalStatus.APPROVED && user.isActive();
+        return isApproved() && user.isActive();
     }
 
     /** Bookable = listed AND currently accepting appointments. */

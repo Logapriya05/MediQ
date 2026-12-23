@@ -6,16 +6,21 @@
 
 * { font-family: Outfit, 'Segoe UI', system-ui, sans-serif; }
 
-.active hr { @apply block; }
+.active .marker { @apply block; }
+.phone-link.active { @apply text-white bg-primary; }
 
-@media (max-width: 740px) {
-  .active p { @apply text-white bg-primary; }
+/* Keyboard focus: a dark ring with a white one inside, so one of them shows on any background. */
+:focus-visible, input:focus { outline: 2px solid #0B5E55; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+[tabindex='-1']:focus-visible { outline: none; box-shadow: none; } /* headings and dialogs that only scripts focus */
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
 
 @layer components {
   .btn-primary { @apply bg-primary text-white px-6 py-2.5 rounded-full text-sm hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
   .btn-outline { @apply border border-primary text-primary px-5 py-2 rounded-full text-sm hover:bg-primary hover:text-white transition-colors disabled:opacity-50; }
-  .btn-danger { @apply border border-red-500 text-red-600 px-5 py-2 rounded-full text-sm hover:bg-red-600 hover:text-white transition-colors disabled:opacity-50; }
-  .input { @apply border border-zinc-300 rounded w-full p-2 mt-1 focus:outline-none focus:border-primary; }
+  .btn-danger { @apply border border-red-600 text-red-700 px-5 py-2 rounded-full text-sm hover:bg-red-600 hover:text-white transition-colors disabled:opacity-50; }
+  .input { @apply border border-[#85858F] rounded w-full p-2 mt-1 focus:border-primary; }
   .card { @apply border border-zinc-200 rounded-lg bg-white; }
 }

@@ -4,6 +4,8 @@ import { useApi } from '../../useApi'
 import type { JobState, SystemStatus } from '../../types'
 import MinuteChart from '../../components/MinuteChart'
 import { Empty, ErrorBox, Loading } from '../../components/States'
+import PageTitle from '../../components/PageTitle'
+import TableBox from '../../components/TableBox'
 
 const COMPONENTS: [string, string][] = [['db', 'Database'], ['backgroundJobs', 'Background jobs'], ['diskSpace', 'Disk space']]
 const JOBS: Record<string, string> = {
@@ -11,6 +13,7 @@ const JOBS: Record<string, string> = {
   'RefundService.processDue': 'Send refunds',
   'PaymentReconciler.checkDue': 'Re-check unconfirmed payments',
   'RetentionJob.apply': 'Delete old personal data',
+  'NotificationDeliverer.deliverDue': 'Repeat undelivered in-app messages',
   'EmailSender.sendDue': 'Send emails and reminders',
   'RateLimiter.removeExpired': 'Clean up rate limits',
 }
@@ -72,10 +75,10 @@ export default function AdminSystem() {
   const up = data.status === 'UP'
 
   return (
-    <div className={loading ? 'opacity-60' : ''}>
+    <div aria-busy={loading}>
       <div className='flex flex-wrap justify-between items-center gap-3 mb-4'>
         <div>
-          <h1 className='text-xl font-medium'>System</h1>
+          <PageTitle title='System' className='text-xl font-medium' />
           <p className='text-zinc-500 text-sm'>Running for {since(data.startedAt)}</p>
         </div>
         <button className='btn-outline' onClick={reload} disabled={loading}>Refresh</button>
@@ -99,7 +102,7 @@ export default function AdminSystem() {
           <Tile label='Typical response' value={ms(requests.p50Ms)} hint='Half are faster (p50, estimated)' />
           <Tile label='Slow response' value={ms(requests.p95Ms)} hint='95% are faster (p95, estimated)' />
         </div>
-        <div className='grid lg:grid-cols-2 gap-4 mt-4'>
+        <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4'>
           <MinuteChart title='Requests per minute' times={times} series={[
             { name: 'Succeeded', color: COLORS.succeeded, values: requests.minutes.map(m => m.succeeded) },
             { name: 'Refused (4xx)', color: COLORS.client, values: requests.minutes.map(m => m.clientErrors) },
@@ -111,10 +114,9 @@ export default function AdminSystem() {
         </div>
         <details className='mt-3 text-sm'>
           <summary className='cursor-pointer text-primary'>Show the charts as a table</summary>
-          <div className='card overflow-x-auto mt-2'>
-            <table className='w-full'>
+          <TableBox label='Requests per minute as a table' className='mt-2'>
               <thead className='bg-zinc-50 text-left text-zinc-600'>
-                <tr><th className='p-2'>Minute</th><th className='p-2'>Succeeded</th><th className='p-2'>Refused (4xx)</th><th className='p-2'>Server errors (5xx)</th><th className='p-2'>p95</th></tr>
+                <tr><th scope='col' className='p-2'>Minute</th><th scope='col' className='p-2'>Succeeded</th><th scope='col' className='p-2'>Refused (4xx)</th><th scope='col' className='p-2'>Server errors (5xx)</th><th scope='col' className='p-2'>p95</th></tr>
               </thead>
               <tbody>
                 {requests.minutes.filter(m => m.p95Ms !== null).reverse().map(m => (
@@ -124,8 +126,7 @@ export default function AdminSystem() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </TableBox>
         </details>
       </Section>
 
@@ -148,10 +149,10 @@ export default function AdminSystem() {
         </div>
       </Section>
 
-      <div className='grid lg:grid-cols-2 gap-x-6'>
+      <div className='grid grid-cols-1 lg:grid-cols-2 gap-x-6'>
         <Section title='Background jobs'>
-          <div className='card overflow-x-auto text-sm'>
-            <table className='w-full'>
+          <TableBox label='Background jobs'>
+              <thead className='sr-only'><tr><th scope='col'>Job</th><th scope='col'>Last started</th><th scope='col'>State</th></tr></thead>
               <tbody>
                 {data.jobs.map((j, i) => (
                   <tr key={j.name} className={i ? 'border-t' : ''}>
@@ -161,12 +162,12 @@ export default function AdminSystem() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </TableBox>
         </Section>
         <Section title='Queues and resources'>
           <div className='grid grid-cols-2 gap-4'>
             <Tile label='Emails waiting to be sent' value={queues ? String(queues.emailsDue) : '–'} hint={queues ? `${queues.emailsFailed} gave up` : undefined} />
+            <Tile label='In-app messages waiting' value={queues ? String(queues.messagesDue) : '–'} hint={queues ? `${queues.messagesFailed} gave up` : undefined} />
             <Tile label='Refunds in progress' value={queues ? String(queues.refundsPending) : '–'} hint={queues ? `${queues.refundsFailed} failed` : undefined} />
             <Tile label='Java heap in use' value={mb(resources.heapUsedBytes)} hint={`of ${mb(resources.heapMaxBytes)}`} />
             <Tile label='Database connections busy' value={String(resources.dbConnectionsActive)} hint={`of ${resources.dbConnectionsMax}`} />
@@ -176,10 +177,9 @@ export default function AdminSystem() {
 
       <Section title='Busiest endpoints' note='Since the last restart.'>
         {data.endpoints.length === 0 ? <Empty>No requests yet.</Empty> : (
-          <div className='card overflow-x-auto text-sm'>
-            <table className='w-full'>
+          <TableBox label='Busiest endpoints'>
               <thead className='bg-zinc-50 text-left text-zinc-600'>
-                <tr><th className='p-3'>Endpoint</th><th className='p-3 text-right'>Requests</th><th className='p-3 text-right'>Average</th><th className='p-3 text-right'>Server errors</th></tr>
+                <tr><th scope='col' className='p-3'>Endpoint</th><th scope='col' className='p-3 text-right'>Requests</th><th scope='col' className='p-3 text-right'>Average</th><th scope='col' className='p-3 text-right'>Server errors</th></tr>
               </thead>
               <tbody>
                 {data.endpoints.map(e => (
@@ -191,8 +191,7 @@ export default function AdminSystem() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </TableBox>
         )}
       </Section>
     </div>

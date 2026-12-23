@@ -10,7 +10,7 @@ into an empty database, row counts matched, and the backend started on the copy.
 * Never edit a file that was already merged. Add the next `V<n>__description.sql`.
 * There are no "down" files. To undo a change, add a new migration that reverses it.
 * Keep a change compatible with the version before it (add columns first, remove them in a later release), so the code can be rolled back
-  alone. V6 only adds an optional column and an index, so the previous version still works on it.
+  alone. V6 only adds an optional column and an index, and V7 only a table, so the previous version still works on them.
 * `MigrationIT` builds the schema from an empty database and upgrades a V1 database that holds data.
 
 ## Back up
@@ -60,6 +60,7 @@ After a restore the retention job erases again whatever is due. Accounts that we
 
 | Problem | Action |
 |---|---|
+| In-app messages "gave up" on the System page | The reason is in `notification_deliveries.last_error`. Once fixed, repeat them: `UPDATE notification_deliveries SET status = 'PENDING', attempts = 0, next_attempt_at = now() WHERE status = 'FAILED';` |
 | New version is broken, data is fine | Render > `mediq-api` > **Rollback** to the last good deploy, then fix on a branch |
 | Migration failed | Nothing was changed. Read the backend log, fix the file in a new commit |
 | Data deleted or changed by mistake, less than 6 hours ago | Neon [instant restore](https://neon.com/docs/postgres/backup-restore/branch-restore) to a time just before |

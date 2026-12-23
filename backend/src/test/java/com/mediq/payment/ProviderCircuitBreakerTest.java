@@ -41,7 +41,7 @@ class ProviderCircuitBreakerTest {
         var payments = new MediqProperties.Payments(name, 1000, 1000, null,
                 new MediqProperties.Payments.Razorpay(url, "rzp_test_x", "s", "w"),
                 new MediqProperties.Payments.Stripe(url, "sk_test_x", "w"));
-        var props = new MediqProperties(null, null, null, payments, null, null, null, null);
+        var props = new MediqProperties(null, null, null, payments, null, null, null, null, null);
         return name.equals("stripe")
                 ? new StripePaymentProvider(props, new ObjectMapper(), RestClient.builder(), Clock.systemUTC())
                 : new RazorpayPaymentProvider(props, new ObjectMapper(), RestClient.builder());

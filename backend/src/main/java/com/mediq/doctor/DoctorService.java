@@ -5,6 +5,8 @@ import com.mediq.common.ApiException;
 import com.mediq.common.PageResponse;
 import com.mediq.schedule.ScheduleService;
 import com.mediq.doctor.DoctorDtos.*;
+import com.mediq.notification.NotificationRequested;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -21,13 +23,15 @@ public class DoctorService {
     private final SpecialtyRepository specialties;
     private final AuditService audit;
     private final ScheduleService schedules;
+    private final ApplicationEventPublisher events;
 
     public DoctorService(DoctorProfileRepository doctors, SpecialtyRepository specialties, AuditService audit,
-                         ScheduleService schedules) {
+                         ScheduleService schedules, ApplicationEventPublisher events) {
         this.doctors = doctors;
         this.specialties = specialties;
         this.audit = audit;
         this.schedules = schedules;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -81,8 +85,12 @@ public class DoctorService {
     @Transactional
     public DoctorAdminView setApproval(Long adminId, Long doctorId, ApprovalStatus status) {
         DoctorProfile d = doctors.findWithDetails(doctorId).orElseThrow(() -> ApiException.notFound("Doctor"));
+        boolean changed = d.getApprovalStatus() != status;
         d.setApprovalStatus(status);
         audit.record(adminId, "DOCTOR_" + status.name(), "DOCTOR", doctorId, null);
+        if (changed) events.publishEvent(new NotificationRequested(doctorId, "DOCTOR_" + status.name(), d.isApproved()
+                ? "Your profile was approved. Set your working hours so that patients can book you."
+                : "Your profile was not approved. Patients cannot see or book you."));
         return DoctorAdminView.from(d);
     }
 

@@ -45,6 +45,7 @@ public class RetentionJob {
                 WHERE end_at < ? AND (reason IS NOT NULL OR cancellation_reason IS NOT NULL)
                 """, before(rules.healthNotesDays()));
         int messages = jdbc.update("DELETE FROM notifications WHERE created_at < ?", before(rules.messagesDays()))
+                + jdbc.update("DELETE FROM notification_deliveries WHERE status <> 'PENDING' AND created_at < ?", before(rules.messagesDays()))
                 + jdbc.update("DELETE FROM email_messages WHERE status <> 'PENDING' AND created_at < ?", before(rules.messagesDays()))
                 + jdbc.update("DELETE FROM payment_webhook_events WHERE received_at < ?", before(rules.messagesDays()));
         int auditRows = jdbc.update("DELETE FROM audit_events WHERE created_at < ?", before(rules.auditDays()));
@@ -70,6 +71,7 @@ public class RetentionJob {
         for (Long id : ids) {
             jdbc.update("DELETE FROM patient_profiles WHERE user_id = ?", id);
             jdbc.update("DELETE FROM notifications WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM notification_deliveries WHERE user_id = ?", id);
             jdbc.update("DELETE FROM email_messages WHERE user_id = ?", id);
             jdbc.update("UPDATE appointments SET reason = NULL, cancellation_reason = NULL WHERE patient_id = ?", id);
         }

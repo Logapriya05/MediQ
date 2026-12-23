@@ -22,5 +22,7 @@ mediq:
     enabled: true
     reminder-hours: 24,2
     sweep-ms: 3600000
+  notifications:
+    sweep-ms: 3600000
   booking:
     expiry-sweep-ms: 3600000

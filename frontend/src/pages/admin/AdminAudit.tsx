@@ -2,6 +2,8 @@ import { api } from '../../api'
 import { useApi } from '../../useApi'
 import type { AuditEvent, Page } from '../../types'
 import { ErrorBox, Loading } from '../../components/States'
+import PageTitle from '../../components/PageTitle'
+import TableBox from '../../components/TableBox'
 
 export default function AdminAudit() {
   const { data, error, loading, reload } = useApi(() => api.get<Page<AuditEvent>>('/api/v1/admin/audit-events?size=100'), [])
@@ -10,13 +12,12 @@ export default function AdminAudit() {
   return (
     <div>
       <div className='flex justify-between items-center mb-4'>
-        <h1 className='text-xl font-medium'>Audit log</h1>
+        <PageTitle title='Audit log' className='text-xl font-medium' />
         <button className='btn-outline' onClick={reload}>Refresh</button>
       </div>
-      <div className='card overflow-x-auto text-sm'>
-        <table className='w-full'>
+      <TableBox label='Audit log'>
           <thead className='bg-zinc-50 text-left text-zinc-600'>
-            <tr><th className='p-3'>When</th><th className='p-3'>Actor</th><th className='p-3'>Action</th><th className='p-3'>Entity</th><th className='p-3'>Details</th></tr>
+            <tr><th scope='col' className='p-3'>When</th><th scope='col' className='p-3'>Actor</th><th scope='col' className='p-3'>Action</th><th scope='col' className='p-3'>Entity</th><th scope='col' className='p-3'>Details</th></tr>
           </thead>
           <tbody>
             {data?.content.map(e => (
@@ -29,8 +30,7 @@ export default function AdminAudit() {
               </tr>
             ))}
           </tbody>
-        </table>
-      </div>
+        </TableBox>
     </div>
   )
 }
