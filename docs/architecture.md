@@ -76,6 +76,9 @@ Razorpay orders cannot be closed, so there only the question and the refund appl
 If the page expires while the slot is still held, the next click on **Pay online** abandons that payment and starts a new one. A repeated
 click never leads back to the payment page of a cancelled or expired appointment.
 
+Creating the page sends Stripe an idempotency key made of the payment reference and a two-minute window, so a repeat after a lost answer gets
+the first page. The window is short because Stripe also repeats a saved server error, which would otherwise block the patient.
+
 ### Reconciliation
 
 `PaymentReconciler` covers the case where the webhook is lost and the browser never comes back. It runs every minute and asks

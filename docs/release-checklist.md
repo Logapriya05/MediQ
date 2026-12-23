@@ -82,6 +82,7 @@ overrides in `backend/pom.xml`. `npm audit` reports none for the frontend.
 | Refunds happen once and can be retried | `RazorpayPaymentIT`, `StripePaymentIT` |
 | Nobody can pay for a released slot; a last-second payment still counts | `StripePaymentIT` (page closed before release) |
 | An expired payment page is replaced; simultaneous clicks share one payment | `StripePaymentIT` |
+| Creating a Stripe page twice within a short window gives one page | `StripePaymentIT` (idempotency key) |
 | No card data | Cards are typed on the provider's page; no column exists for them ([database.md](database.md)) |
 
 ## Database, API, frontend

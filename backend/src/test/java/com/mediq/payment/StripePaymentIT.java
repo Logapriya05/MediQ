@@ -48,6 +48,7 @@ class StripePaymentIT extends IntegrationTestBase {
     private static volatile boolean apiDown;
     private static volatile boolean alreadyRefunded;
     private static volatile boolean paidWhileClosing;
+    private static final java.util.concurrent.atomic.AtomicInteger keyInUse = new java.util.concurrent.atomic.AtomicInteger(); // so many 409 answers first
     private static volatile String nextSession; // answer to the next "create session"; null = the current one
     private static final HttpServer stub = startStub();
 
@@ -65,7 +66,9 @@ class StripePaymentIT extends IntegrationTestBase {
                 boolean refund = path.startsWith("/v1/refunds");
                 int code = apiDown ? 503 : closing && paidWhileClosing ? 400 : refund ? refundHttpStatus : 200;
                 if (refund && alreadyRefunded) code = ex.getRequestMethod().equals("GET") ? 200 : 400;
-                String body = code == 400 ? "{\"error\":{\"code\":\"" + (refund ? "charge_already_refunded" : "invalid_request") + "\"}}"
+                boolean busy = path.equals("/v1/checkout/sessions") && keyInUse.getAndUpdate(n -> Math.max(n - 1, 0)) > 0;
+                if (busy) code = 409;
+                String body = busy ? "{\"error\":{\"code\":\"idempotency_key_in_use\"}}" : code == 400 ? "{\"error\":{\"code\":\"" + (refund ? "charge_already_refunded" : "invalid_request") + "\"}}"
                         : refund && alreadyRefunded ? "{\"data\":[{\"id\":\"re_old\",\"status\":\"failed\"},{\"id\":\"re_dash\",\"status\":\"succeeded\"}]}"
                         : !refund ? session
                         : code == 200 ? "{\"id\":\"re_IT1\",\"status\":\"succeeded\"}"
@@ -110,6 +113,7 @@ class StripePaymentIT extends IntegrationTestBase {
         refundHttpStatus = 200;
         apiDown = alreadyRefunded = paidWhileClosing = false;
         nextSession = null;
+        keyInUse.set(0);
         session = sessionJson("unpaid", 50000);
         User doctor = doctor("doc@test");
         patient = patient("p@test");
@@ -357,6 +361,44 @@ class StripePaymentIT extends IntegrationTestBase {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payments", Long.class)).isEqualTo(1);
     }
 
+    private static List<Call> createCalls() {
+        return calls.stream().filter(c -> c.path().equals("/v1/checkout/sessions")).toList();
+    }
+
+    private static String expiresAt(Call c) { return c.form().replaceAll(".*expires_at=(\\d+).*", "$1"); }
+
+    @Test
+    void repeatingAnUnansweredCreationIsTheSameRequestToStripe() {
+        Instant start = Instant.parse("2026-12-23T10:00:00Z");
+        String url = "http://127.0.0.1:" + stub.getAddress().getPort();
+        calls.clear();
+        apiDown = true;
+        assertThatThrownBy(() -> provider("sk_test_it", url, start.plusSeconds(1)).createOrder("pay_1", 50000, "INR", "http://site/x?a=1"))
+                .isInstanceOf(PaymentProviderException.class);
+        apiDown = false;
+        provider("sk_test_it", url, start.plusSeconds(119)).createOrder("pay_1", 50000, "INR", "http://site/x?a=1");
+        provider("sk_test_it", url, start.plusSeconds(120)).createOrder("pay_1", 50000, "INR", "http://site/x?a=1");
+        provider("sk_test_it", url, start.plusSeconds(120)).createOrder("pay_2", 50000, "INR", "http://site/x?a=1");
+
+        var sent = createCalls();
+        assertThat(sent.get(0).idempotencyKey()).startsWith("pay_1-");
+        assertThat(sent.get(1)).isEqualTo(sent.get(0)); // same key and same parameters, or Stripe would refuse it
+        assertThat(sent.get(2).idempotencyKey()).isNotEqualTo(sent.get(0).idempotencyKey());
+        assertThat(sent.get(3).idempotencyKey()).isNotEqualTo(sent.get(2).idempotencyKey()); // another payment
+        // Stripe wants at least 30 minutes, also for a request at the very end of a window.
+        assertThat(Long.parseLong(expiresAt(sent.get(1)))).isGreaterThanOrEqualTo(start.plusSeconds(119 + 30 * 60).getEpochSecond());
+    }
+
+    @Test
+    void aClickWaitsForAnotherOneThatStripeIsStillAnswering() {
+        jdbc.update("DELETE FROM payments");
+        calls.clear();
+        keyInUse.set(2);
+        assertThat(payAgain().checkoutUrl()).isEqualTo(URL);
+        assertThat(createCalls()).hasSize(3);
+        assertThat(createCalls().stream().map(Call::idempotencyKey).distinct()).hasSize(1);
+    }
+
     @Test
     void aRefundMadeInTheDashboardIsRecognised() throws Exception {
         session = sessionJson("paid", 50000);
@@ -374,10 +416,12 @@ class StripePaymentIT extends IntegrationTestBase {
         assertThatThrownBy(() -> provider("")).hasMessageContaining("MEDIQ_STRIPE_SECRET_KEY");
     }
 
-    private static StripePaymentProvider provider(String key) {
-        var config = new MediqProperties.Payments.Stripe("http://localhost", key, "");
+    private static StripePaymentProvider provider(String key) { return provider(key, "http://localhost", Instant.now()); }
+
+    private static StripePaymentProvider provider(String key, String baseUrl, Instant now) {
+        var config = new MediqProperties.Payments.Stripe(baseUrl, key, "");
         return new StripePaymentProvider(new MediqProperties(null, null, null,
                 new MediqProperties.Payments("stripe", 1000, 1000, null, null, config), null, null, null, null),
-                new ObjectMapper(), RestClient.builder(), Clock.systemUTC());
+                new ObjectMapper(), RestClient.builder(), Clock.fixed(now, java.time.ZoneOffset.UTC));
     }
 }

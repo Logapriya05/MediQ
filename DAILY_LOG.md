@@ -112,3 +112,10 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
   expired appointment; a refund already made in the Stripe dashboard ended as "refund failed".
 * The site keeps checking after a network error, says at once when a late payment is refunded, and still checks after a new login.
 * 146 backend and 46 frontend tests pass. **Not tested:** the real Stripe API, only a stub of it.
+
+## 2026-12-23 — Safe repeats when creating a Stripe page
+
+* Creating a Stripe checkout page now sends an idempotency key, so a repeat after a lost answer does not create a second page. A click that
+  meets another one still being answered waits for it.
+* Corrected the test counts in the README and the outdated "Known gap" in docs/double-booking.md.
+* 148 backend and 46 frontend tests pass. **Not tested:** the real Stripe API, only a stub of it.

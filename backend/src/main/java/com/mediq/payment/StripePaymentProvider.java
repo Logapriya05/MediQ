@@ -33,6 +33,9 @@ public class StripePaymentProvider implements PaymentProvider {
     private static final String API_VERSION = "2026-12-16.endive";
     /** Stripe's minimum is 30 minutes. A payment that arrives after our shorter slot hold is refunded. */
     private static final Duration SESSION_LIFETIME = Duration.ofMinutes(31);
+    /** Repeats of "create session" inside one window are the same request to Stripe. Short, because Stripe also repeats a saved error. */
+    private static final Duration REPEAT_WINDOW = Duration.ofMinutes(2);
+    private static final int IN_USE_RETRIES = 5;
     private static final Duration SIGNATURE_TOLERANCE = Duration.ofMinutes(5);
 
     private final MediqProperties.Payments.Stripe config;
@@ -65,6 +68,9 @@ public class StripePaymentProvider implements PaymentProvider {
 
     @Override
     public String createOrder(String internalReference, long amountMinor, String currency, String returnUrl) {
+        // Stripe refuses a repeated key with different parameters, so the expiry must not change within the window either.
+        long window = clock.instant().getEpochSecond() / REPEAT_WINDOW.toSeconds();
+        Instant windowEnd = Instant.ofEpochSecond((window + 1) * REPEAT_WINDOW.toSeconds());
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("mode", "payment");
         form.add("client_reference_id", internalReference);
@@ -76,10 +82,29 @@ public class StripePaymentProvider implements PaymentProvider {
         form.add("payment_method_types[0]", "card");
         form.add("success_url", returnUrl + "&checkout=done");
         form.add("cancel_url", returnUrl + "&checkout=cancelled");
-        form.add("expires_at", Long.toString(clock.instant().plus(SESSION_LIFETIME).getEpochSecond()));
-        return requiredId(call("create session", () -> http.post().uri("/v1/checkout/sessions")
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
-                .retrieve().body(JsonNode.class)), "create session");
+        form.add("expires_at", Long.toString(windowEnd.plus(SESSION_LIFETIME).getEpochSecond()));
+        return requiredId(createSession(form, internalReference + "-" + window), "create session");
+    }
+
+    /** With the same key a repeat (double click, lost answer) gets the first session instead of creating a second one. */
+    private JsonNode createSession(MultiValueMap<String, String> form, String idempotencyKey) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return call("create session", () -> http.post().uri("/v1/checkout/sessions")
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
+                        .retrieve().body(JsonNode.class));
+            } catch (PaymentProviderException e) {
+                // Another click with this key is still being answered: wait for its result.
+                if (!"idempotency_key_in_use".equals(e.code()) || attempt > IN_USE_RETRIES) throw e;
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
     }
 
     /** Null once the session is paid or expired. */
