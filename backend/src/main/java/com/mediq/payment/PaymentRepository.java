@@ -36,6 +36,13 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             and (p.refundNextAttemptAt is null or p.refundNextAttemptAt <= :now) order by p.id""")
     List<Long> findDueRefundIds(Instant now, Limit limit);
 
+    /** Orders that could still be, or already have been, paid although the slot hold has run out. */
+    @Query("""
+            select p from Payment p, Appointment a where a.id = p.appointmentId
+            and a.status = com.mediq.appointment.AppointmentStatus.PENDING_PAYMENT and a.expiresAt < :now
+            and p.providerOrderId is not null order by a.expiresAt, p.id""")
+    List<Payment> findOrdersOfExpiredHolds(Instant now);
+
     @Query("select p.id from Payment p where p.reconcileNextAt <= :now order by p.reconcileNextAt, p.id")
     List<Long> findDueReconciliationIds(Instant now, Limit limit);
 

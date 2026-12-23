@@ -45,6 +45,10 @@ class StripePaymentIT extends IntegrationTestBase {
     private static final List<Call> calls = new CopyOnWriteArrayList<>();
     private static volatile String session;
     private static volatile int refundHttpStatus;
+    private static volatile boolean apiDown;
+    private static volatile boolean alreadyRefunded;
+    private static volatile boolean paidWhileClosing;
+    private static volatile String nextSession; // answer to the next "create session"; null = the current one
     private static final HttpServer stub = startStub();
 
     private static HttpServer startStub() {
@@ -55,9 +59,15 @@ class StripePaymentIT extends IntegrationTestBase {
                 calls.add(new Call(ex.getRequestMethod(), path, ex.getRequestHeaders().getFirst("Authorization"),
                         ex.getRequestHeaders().getFirst("Idempotency-Key"),
                         URLDecoder.decode(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), StandardCharsets.UTF_8)));
+                if (path.equals("/v1/checkout/sessions") && nextSession != null) session = nextSession;
+                boolean closing = path.endsWith("/expire");
+                if (closing && !apiDown) session = paidWhileClosing ? sessionJson("paid", 50000) : expiredSession(SESSION);
                 boolean refund = path.startsWith("/v1/refunds");
-                int code = refund ? refundHttpStatus : 200;
-                String body = !refund ? session
+                int code = apiDown ? 503 : closing && paidWhileClosing ? 400 : refund ? refundHttpStatus : 200;
+                if (refund && alreadyRefunded) code = ex.getRequestMethod().equals("GET") ? 200 : 400;
+                String body = code == 400 ? "{\"error\":{\"code\":\"" + (refund ? "charge_already_refunded" : "invalid_request") + "\"}}"
+                        : refund && alreadyRefunded ? "{\"data\":[{\"id\":\"re_old\",\"status\":\"failed\"},{\"id\":\"re_dash\",\"status\":\"succeeded\"}]}"
+                        : !refund ? session
                         : code == 200 ? "{\"id\":\"re_IT1\",\"status\":\"succeeded\"}"
                         : "{\"error\":{\"type\":\"api_error\",\"message\":\"Try again\"}}";
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -89,6 +99,7 @@ class StripePaymentIT extends IntegrationTestBase {
     @Autowired PaymentService payments;
     @Autowired RefundService refunds;
     @Autowired PaymentReconciler reconciler;
+    @Autowired com.mediq.appointment.AppointmentExpiryJob expiryJob;
 
     User patient;
     AppointmentDto appointment;
@@ -97,6 +108,8 @@ class StripePaymentIT extends IntegrationTestBase {
     void book() {
         calls.clear();
         refundHttpStatus = 200;
+        apiDown = alreadyRefunded = paidWhileClosing = false;
+        nextSession = null;
         session = sessionJson("unpaid", 50000);
         User doctor = doctor("doc@test");
         patient = patient("p@test");
@@ -107,8 +120,13 @@ class StripePaymentIT extends IntegrationTestBase {
     private static String sessionJson(String paymentStatus, long amount) {
         boolean paid = paymentStatus.equals("paid");
         return """
-                {"id":"%s","url":%s,"payment_status":"%s","payment_intent":%s,"amount_total":%d,"currency":"inr"}"""
-                .formatted(SESSION, paid ? "null" : "\"" + URL + "\"", paymentStatus, paid ? "\"pi_IT1\"" : "null", amount);
+                {"id":"%s","status":"%s","url":%s,"payment_status":"%s","payment_intent":%s,"amount_total":%d,"currency":"inr"}"""
+                .formatted(SESSION, paid ? "complete" : "open", paid ? "null" : "\"" + URL + "\"", paymentStatus, paid ? "\"pi_IT1\"" : "null", amount);
+    }
+
+    private static String expiredSession(String id) {
+        return "{\"id\":\"" + id + "\",\"status\":\"expired\",\"url\":null,\"payment_status\":\"unpaid\",\"payment_intent\":null,"
+                + "\"amount_total\":50000,\"currency\":\"inr\"}";
     }
 
     private static String event(String id, String type, String session) {
@@ -230,7 +248,7 @@ class StripePaymentIT extends IntegrationTestBase {
     @Test
     void reconciliationRefundsAPaymentMadeAfterTheHoldExpired() {
         jdbc.update("UPDATE appointments SET expires_at = now() - interval '1 minute'");
-        assertThat(appointments.expireStalePendingAppointments()).isEqualTo(1);
+        assertThat(appointments.expireStalePendingAppointments(java.util.Set.of())).isEqualTo(1);
         session = sessionJson("paid", 50000);
         reconcileNow();
         assertThat(paymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
@@ -238,6 +256,116 @@ class StripePaymentIT extends IntegrationTestBase {
         assertThat(paymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
         assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.EXPIRED);
         assertThat(calls).anySatisfy(c -> assertThat(c.form()).contains("payment_intent=pi_IT1", "amount=50000"));
+    }
+
+    // --- Nobody may pay for a slot that is gone ---
+
+    private void holdEnded(String ago) {
+        jdbc.update("UPDATE appointments SET expires_at = now() - interval '" + ago + "'");
+    }
+
+    private long closeCalls() { return calls.stream().filter(c -> c.path().endsWith("/expire")).count(); }
+
+    @Test
+    void thePaymentPageIsClosedBeforeTheSlotIsReleased() {
+        holdEnded("1 second");
+        expiryJob.sweep();
+        assertThat(closeCalls()).isEqualTo(1);
+        assertThat(session).contains("expired");
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.EXPIRED);
+    }
+
+    @Test
+    void aPaymentInTheLastSecondsStillConfirmsTheAppointment() {
+        session = sessionJson("paid", 50000);
+        holdEnded("1 second");
+        expiryJob.sweep();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.CONFIRMED);
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.CAPTURED);
+    }
+
+    @Test
+    void aPaymentMadeWhileThePageIsBeingClosedStillConfirms() {
+        paidWhileClosing = true;
+        holdEnded("1 second");
+        expiryJob.sweep();
+        assertThat(closeCalls()).isEqualTo(1);
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.CONFIRMED);
+    }
+
+    @Test
+    void theSlotWaitsForStripeButNotForever() {
+        apiDown = true;
+        holdEnded("1 second");
+        expiryJob.sweep();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.PENDING_PAYMENT);
+        holdEnded("6 minutes");
+        expiryJob.sweep();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.EXPIRED);
+    }
+
+    @Test
+    void cancellingClosesThePaymentPage() {
+        appointments.cancel(as(patient), appointment.id(), null);
+        reconciler.checkDue(); // due at once, without waiting for the usual pause
+        assertThat(closeCalls()).isEqualTo(1);
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.FAILED);
+    }
+
+    @Test
+    void aClosedAppointmentNeverLeadsBackToThePaymentPage() {
+        holdEnded("1 second");
+        assertThatThrownBy(this::payAgain).hasMessageContaining("expired");
+        appointments.cancel(as(patient), appointment.id(), null);
+        assertThatThrownBy(this::payAgain).hasMessageContaining("CANCELLED");
+    }
+
+    private PaymentDtos.PaymentDto payAgain() {
+        return payments.createOrder(as(patient), appointment.id(), "idem-1", "http://localhost:5173");
+    }
+
+    @Test
+    void anExpiredPaymentPageIsReplacedWhileTheSlotIsHeld() throws Exception {
+        session = expiredSession(SESSION);
+        send(event("evt_x", "checkout.session.expired", session)); // the webhook may or may not arrive first
+        nextSession = sessionJson("unpaid", 50000).replace("IT1", "IT2");
+        var second = payAgain();
+        assertThat(second.providerOrderId()).isEqualTo("cs_test_IT2");
+        assertThat(second.checkoutUrl()).endsWith("cs_test_IT2");
+        assertThat(payAgain().providerOrderId()).isEqualTo("cs_test_IT2"); // and stays the same afterwards
+        session = sessionJson("paid", 50000).replace("IT1", "IT2");
+        sync();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.CONFIRMED);
+    }
+
+    @Test
+    void aPaidPageIsNeverReplaced() throws Exception {
+        session = sessionJson("paid", 50000);
+        assertThat(payAgain().checkoutUrl()).isNull(); // the site then asks for the result
+        assertThat(calls.stream().filter(c -> c.path().equals("/v1/checkout/sessions"))).hasSize(1);
+        sync();
+        assertThat(appointmentStatus()).isEqualTo(AppointmentStatus.CONFIRMED);
+    }
+
+    @Test
+    void simultaneousClicksShareOnePayment() throws Exception {
+        jdbc.update("DELETE FROM payments");
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(6)) {
+            var clicks = java.util.stream.IntStream.range(0, 6).mapToObj(i -> pool.submit(this::payAgain)).toList();
+            for (var click : clicks) assertThat(click.get().checkoutUrl()).isEqualTo(URL);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payments", Long.class)).isEqualTo(1);
+    }
+
+    @Test
+    void aRefundMadeInTheDashboardIsRecognised() throws Exception {
+        session = sessionJson("paid", 50000);
+        sync();
+        appointments.cancel(as(patient), appointment.id(), null);
+        alreadyRefunded = true;
+        refunds.processDue();
+        assertThat(paymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(jdbc.queryForObject("SELECT provider_refund_id FROM payments", String.class)).isEqualTo("re_dash");
     }
 
     @Test

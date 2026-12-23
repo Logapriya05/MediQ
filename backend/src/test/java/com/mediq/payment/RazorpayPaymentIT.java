@@ -313,7 +313,7 @@ class RazorpayPaymentIT extends IntegrationTestBase {
     @Test
     void reconciliationRefundsMoneyThatArrivedAfterTheHoldExpired() {
         jdbc.update("UPDATE appointments SET expires_at = now() - interval '1 minute'");
-        assertThat(appointments.expireStalePendingAppointments()).isEqualTo(1);
+        assertThat(appointments.expireStalePendingAppointments(java.util.Set.of())).isEqualTo(1);
         assertThat(paymentStatus()).isEqualTo(PaymentStatus.FAILED);
 
         orderPayments = "{\"items\":[" + paymentEntity("captured", 50000) + "]}";

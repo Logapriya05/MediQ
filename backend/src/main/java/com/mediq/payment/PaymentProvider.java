@@ -28,6 +28,15 @@ public interface PaymentProvider {
     /** The provider's own payment page for an unpaid order, or null when checkout opens inside our site. */
     default String checkoutUrl(String orderId) { return null; }
 
+    /** True when an unpaid order can never be paid any more, so paying again needs a new one. */
+    default boolean isExpired(String orderId) { return false; }
+
+    /**
+     * Stops further payment on an order whose slot is about to be released. Does nothing if the order is already paid or
+     * closed, or if the provider cannot close orders. Returning normally does not mean "unpaid": ask fetchPayments next.
+     */
+    default void closeOrder(String orderId) {}
+
     /** Asks the provider which payments were made for an order (server to server, so it can be trusted). */
     default List<ProviderEvent> fetchPayments(String orderId) { return List.of(); }
 

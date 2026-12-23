@@ -87,6 +87,22 @@ public class StripePaymentProvider implements PaymentProvider {
     public String checkoutUrl(String orderId) { return session(orderId).path("url").asText(null); }
 
     @Override
+    public boolean isExpired(String orderId) { return "expired".equals(session(orderId).path("status").asText()); }
+
+    @Override
+    public void closeOrder(String orderId) {
+        if (!isOpen(orderId)) return;
+        try {
+            call("expire session", () -> http.post().uri("/v1/checkout/sessions/{id}/expire", orderId)
+                    .retrieve().body(JsonNode.class));
+        } catch (PaymentProviderException e) {
+            if (isOpen(orderId)) throw e; // otherwise it was paid or expired in the meantime
+        }
+    }
+
+    private boolean isOpen(String orderId) { return "open".equals(session(orderId).path("status").asText()); }
+
+    @Override
     public List<ProviderEvent> fetchPayments(String orderId) {
         JsonNode session = session(orderId);
         if (!isPaid(session)) return List.of();
@@ -99,10 +115,25 @@ public class StripePaymentProvider implements PaymentProvider {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("payment_intent", providerPaymentId);
         form.add("amount", Long.toString(amountMinor));
-        return refundResult(call("refund", () -> http.post().uri("/v1/refunds")
-                .header("Idempotency-Key", idempotencyKey)
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
-                .retrieve().body(JsonNode.class)));
+        try {
+            return refundResult(call("refund", () -> http.post().uri("/v1/refunds")
+                    .header("Idempotency-Key", idempotencyKey)
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
+                    .retrieve().body(JsonNode.class)));
+        } catch (PaymentProviderException e) {
+            if (!"charge_already_refunded".equals(e.code())) throw e;
+            return existingRefund(providerPaymentId, e); // somebody refunded it in the Stripe dashboard
+        }
+    }
+
+    private RefundResult existingRefund(String providerPaymentId, PaymentProviderException cause) {
+        JsonNode refunds = call("list refunds", () -> http.get()
+                .uri("/v1/refunds?payment_intent={id}&limit=100", providerPaymentId).retrieve().body(JsonNode.class));
+        for (JsonNode refund : refunds.path("data")) {
+            RefundResult result = refundResult(refund);
+            if (result.state() != RefundState.FAILED) return result;
+        }
+        throw cause;
     }
 
     @Override
@@ -193,7 +224,7 @@ public class StripePaymentProvider implements PaymentProvider {
             } catch (JsonProcessingException notJson) {
                 reason = "";
             }
-            throw new PaymentProviderException("Stripe " + action + ": HTTP " + e.getStatusCode().value() + " " + reason, e);
+            throw new PaymentProviderException("Stripe " + action + ": HTTP " + e.getStatusCode().value() + " " + reason, reason, e);
         } catch (RestClientException e) {
             throw new PaymentProviderException("Stripe " + action + ": no usable response", e);
         }

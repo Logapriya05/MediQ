@@ -6,7 +6,7 @@ Implemented and tested is listed in the README. These are **not** done yet:
 * **Real Stripe payments.** The Stripe adapter, refunds and reconciliation are tested against a stub of Stripe's API. The live demo uses
   Stripe's test mode, but a complete card payment there has not been confirmed yet.
 * **Partial refunds** are not supported. A partial refund made in the Razorpay dashboard is audited but not shown;
-  refunds made in the Stripe dashboard are not noticed.
+  a refund made in the Stripe dashboard is only noticed when the appointment is cancelled later (it is then not refunded twice).
 * **Real Razorpay sandbox.** The adapter, webhooks, refunds and reconciliation are tested against a stub of Razorpay's API.
   They have not been run against the real sandbox, which needs the owner's test keys.
 * **Reconciliation** asks about orders for 24 hours. If creating an order times out, the provider may keep an unused order;
