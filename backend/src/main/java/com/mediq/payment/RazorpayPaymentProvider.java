@@ -1,8 +1,8 @@
 package com.mediq.payment;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.common.MediqProperties;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -78,7 +78,7 @@ public class RazorpayPaymentProvider implements PaymentProvider {
                 .retrieve().body(JsonNode.class));
         List<ProviderEvent> events = new ArrayList<>();
         for (JsonNode p : list.path("items")) {
-            String status = p.path("status").asText();
+            String status = p.path("status").asString("");
             EventKind kind = switch (status) {
                 case "authorized" -> EventKind.AUTHORIZED;
                 case "captured" -> EventKind.CAPTURED;
@@ -86,7 +86,7 @@ public class RazorpayPaymentProvider implements PaymentProvider {
                 default -> EventKind.UNKNOWN; // "refunded" too: that money already went back, so it confirms nothing
             };
             // Deterministic id: asking twice about the same payment is deduplicated like a repeated webhook.
-            events.add(paymentEvent("sync_" + p.path("id").asText() + "_" + kind, "sync." + status, kind, p));
+            events.add(paymentEvent("sync_" + p.path("id").asString("") + "_" + kind, "sync." + status, kind, p));
         }
         return events;
     }
@@ -116,10 +116,10 @@ public class RazorpayPaymentProvider implements PaymentProvider {
         JsonNode root;
         try {
             root = mapper.readTree(rawBody);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return Optional.empty();
         }
-        String type = root.path("event").asText("");
+        String type = root.path("event").asString("");
         if (type.isBlank()) return Optional.empty();
         // The header is not covered by the signature. That is fine: a replay under a new id is still harmless,
         // because the payment state machine ignores a second capture or refund.
@@ -138,20 +138,20 @@ public class RazorpayPaymentProvider implements PaymentProvider {
     }
 
     private static ProviderEvent paymentEvent(String eventId, String type, EventKind kind, JsonNode payment) {
-        return new ProviderEvent(eventId, type, kind, payment.path("order_id").asText(null), payment.path("id").asText(null),
-                payment.path("amount").asLong(-1), payment.path("currency").asText(""), null);
+        return new ProviderEvent(eventId, type, kind, payment.path("order_id").asString(null), payment.path("id").asString(null),
+                payment.path("amount").asLong(-1), payment.path("currency").asString(""), null);
     }
 
     private static ProviderEvent refundEvent(String eventId, String type, EventKind kind, JsonNode payment, JsonNode refund) {
         // captured=false marks Razorpay's own auto-refund of a payment we never captured: not our refund.
         EventKind effective = payment.path("captured").asBoolean(true) ? kind : EventKind.UNKNOWN;
-        return new ProviderEvent(eventId, type, effective, payment.path("order_id").asText(null),
-                refund.path("payment_id").asText(null), refund.path("amount").asLong(-1),
-                refund.path("currency").asText(""), refund.path("id").asText(null));
+        return new ProviderEvent(eventId, type, effective, payment.path("order_id").asString(null),
+                refund.path("payment_id").asString(null), refund.path("amount").asLong(-1),
+                refund.path("currency").asString(""), refund.path("id").asString(null));
     }
 
     private static RefundResult refundResult(JsonNode refund) {
-        return new RefundResult(requiredId(refund, "refund"), switch (refund.path("status").asText("")) {
+        return new RefundResult(requiredId(refund, "refund"), switch (refund.path("status").asString("")) {
             case "processed" -> RefundState.PROCESSED;
             case "failed" -> RefundState.FAILED;
             default -> RefundState.PENDING;
@@ -171,8 +171,8 @@ public class RazorpayPaymentProvider implements PaymentProvider {
         } catch (RestClientResponseException e) {
             String reason;
             try {
-                reason = mapper.readTree(e.getResponseBodyAsString()).path("error").path("description").asText("");
-            } catch (JsonProcessingException notJson) {
+                reason = mapper.readTree(e.getResponseBodyAsString()).path("error").path("description").asString("");
+            } catch (JacksonException notJson) {
                 reason = "";
             }
             throw new PaymentProviderException("Razorpay " + action + ": HTTP " + e.getStatusCode().value() + " " + reason, e);
@@ -182,7 +182,7 @@ public class RazorpayPaymentProvider implements PaymentProvider {
     }
 
     private static String requiredId(JsonNode node, String action) {
-        String id = node.path("id").asText("");
+        String id = node.path("id").asString("");
         if (id.isBlank()) throw new PaymentProviderException("Razorpay " + action + ": response has no id", null);
         return id;
     }

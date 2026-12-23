@@ -1,6 +1,6 @@
 package com.mediq.payment;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.IntegrationTestBase;
 import com.mediq.appointment.AppointmentDtos.AppointmentDto;
 import com.mediq.appointment.AppointmentDtos.BookAppointmentRequest;

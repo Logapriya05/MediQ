@@ -9,14 +9,14 @@ import com.mediq.schedule.DoctorSchedule;
 import com.mediq.schedule.DoctorScheduleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.time.*;
@@ -33,8 +33,8 @@ public abstract class IntegrationTestBase {
      * One throwaway PostgreSQL for the whole test run; Testcontainers removes it afterwards.
      * Set MEDIQ_TEST_DB_URL to use an existing EMPTY database instead: these tests truncate every table.
      */
-    private static final PostgreSQLContainer<?> POSTGRES = System.getenv("MEDIQ_TEST_DB_URL") == null
-            ? new PostgreSQLContainer<>("postgres:16-alpine") : null;
+    private static final PostgreSQLContainer POSTGRES = System.getenv("MEDIQ_TEST_DB_URL") == null
+            ? new PostgreSQLContainer("postgres:16-alpine") : null;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {

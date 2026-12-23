@@ -37,9 +37,6 @@ spring:
     scheduling:
       pool:
         size: 4 # expiry, refunds, reconciliation and email each get a thread, so a slow provider or mail server delays only its own job
-  jackson:
-    serialization:
-      write-dates-as-timestamps: false
 
 logging:
   pattern:

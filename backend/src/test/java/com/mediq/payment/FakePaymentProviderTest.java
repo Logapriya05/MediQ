@@ -1,6 +1,6 @@
 package com.mediq.payment;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.common.MediqProperties;
 import org.junit.jupiter.api.Test;
 

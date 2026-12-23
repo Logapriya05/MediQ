@@ -23,7 +23,7 @@ use the test card `4000 0035 6000 0008`, any future date and any CVC. No real mo
 
 | Layer | Choice |
 |---|---|
-| Backend | Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA, Spring Security (JWT, HS256), Bean Validation |
+| Backend | Java 21, Spring Boot 4.1, Spring Web, Spring Data JPA, Spring Security (JWT, HS256), Bean Validation |
 | Database | PostgreSQL 16, Flyway migrations (`ddl-auto=validate`) |
 | Frontend | React 18 + TypeScript, Vite, Tailwind CSS, React Router |
 | Tests | JUnit 5, Spring Boot Test, MockMvc, Testcontainers (real PostgreSQL); Vitest and Testing Library for the frontend |

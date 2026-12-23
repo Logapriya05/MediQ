@@ -1,7 +1,7 @@
 package com.mediq.schedule;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.IntegrationTestBase;
 import com.mediq.auth.User;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +60,7 @@ class TimeZoneIT extends IntegrationTestBase {
                 {"fullName":"Dr Abroad","email":"abroad@test","password":"Password1!","specialtyId":1,"degree":"MD","experienceYears":5,
                  "about":"About","consultationFee":500,"licenseReference":"L1","timezone":"%s"}""".formatted(zone))
                 .andExpect(status().isCreated()));
-        Doctor d = new Doctor(registered.at("/user/id").asLong(), "Bearer " + registered.path("accessToken").asText());
+        Doctor d = new Doctor(registered.at("/user/id").asLong(), "Bearer " + registered.path("accessToken").asString());
         call(HttpMethod.POST, "/admin/doctors/" + d.id() + "/approve", bearer(admin), null).andExpect(status().isOk());
         List<String> rules = new ArrayList<>();
         for (int day = 1; day <= 7; day++) {
@@ -73,7 +73,7 @@ class TimeZoneIT extends IntegrationTestBase {
     private List<Instant> slots(Doctor d, LocalDate day) throws Exception {
         List<Instant> starts = new ArrayList<>();
         read(call(HttpMethod.GET, "/doctors/" + d.id() + "/availability?from=" + day + "&to=" + day, null, null).andExpect(status().isOk()))
-                .path("slots").forEach(s -> starts.add(Instant.parse(s.path("startAt").asText())));
+                .path("slots").forEach(s -> starts.add(Instant.parse(s.path("startAt").asString())));
         return starts;
     }
 

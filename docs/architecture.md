@@ -3,7 +3,7 @@
 ## Components
 
 ```text
-React + TypeScript (Vite)  ──/api──▶  Spring Boot 3 (one deployable, modular packages)
+React + TypeScript (Vite)  ──/api──▶  Spring Boot 4 (one deployable, modular packages)
                                        ├─ auth          users, roles, JWT, /me
                                        ├─ doctor        specialties, doctor profiles, approval
                                        ├─ schedule      weekly rules, exceptions, slot generation
