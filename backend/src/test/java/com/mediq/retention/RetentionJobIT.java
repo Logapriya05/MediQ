@@ -49,6 +49,11 @@ class RetentionJobIT extends IntegrationTestBase {
         Long a = appointment(p, doctor("d@test"), 9, 1);
         for (int days : new int[]{91, 89}) {
             jdbc.update("INSERT INTO notifications (user_id, type, message, created_at) VALUES (?, 'T', 'm', now() - make_interval(days => ?))", p.getId(), days);
+            for (String status : new String[]{"DELIVERED", "PENDING"}) {
+                jdbc.update("""
+                        INSERT INTO notification_deliveries (user_id, type, message, status, next_attempt_at, created_at)
+                        VALUES (?, 'T', 'm', ?, now(), now() - make_interval(days => ?))""", p.getId(), status, days);
+            }
             jdbc.update("""
                     INSERT INTO email_messages (user_id, appointment_id, type, status, send_after, next_attempt_at, created_at)
                     VALUES (?, ?, 'APPOINTMENT_REMINDER', 'SENT', now(), now(), now() - make_interval(days => ?))""", p.getId(), a, days);
@@ -65,6 +70,8 @@ class RetentionJobIT extends IntegrationTestBase {
         assertThat(count("notifications")).isEqualTo(1);
         assertThat(count("email_messages WHERE status = 'SENT'")).isEqualTo(1);
         assertThat(count("email_messages WHERE status = 'PENDING'")).isEqualTo(1); // a reminder that is still to be sent
+        assertThat(count("notification_deliveries WHERE status = 'DELIVERED'")).isEqualTo(1);
+        assertThat(count("notification_deliveries WHERE status = 'PENDING'")).isEqualTo(2); // still to be delivered
         assertThat(count("payment_webhook_events")).isEqualTo(1);
         assertThat(count("audit_events WHERE action = 'OLD'")).isZero();
         assertThat(count("audit_events WHERE action = 'KEPT'")).isEqualTo(1);

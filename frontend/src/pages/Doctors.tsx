@@ -6,6 +6,7 @@ import type { DoctorSummary, Page, Specialty } from '../types'
 import { todayKey } from '../format'
 import DoctorCard from '../components/DoctorCard'
 import { Empty, ErrorBox, Loading } from '../components/States'
+import PageTitle from '../components/PageTitle'
 
 const PAGE_SIZE = 20
 
@@ -47,7 +48,7 @@ export default function Doctors() {
 
   return (
     <div>
-      <h1 className='text-gray-600'>Browse our doctors by speciality, name or free date.</h1>
+      <PageTitle title='Find a doctor' className='text-gray-600'>Browse our doctors by speciality, name or free date.</PageTitle>
       <div className='flex flex-wrap items-end gap-4 mt-4 text-sm text-gray-600'>
         <label>Doctor's name
           <input className='input' type='search' value={typed} maxLength={120} onChange={e => setTyped(e.target.value)} />
@@ -64,12 +65,12 @@ export default function Doctors() {
       </div>
       <div className='flex flex-col sm:flex-row items-start gap-5 mt-5'>
         <button aria-expanded={showFilter} onClick={() => setShowFilter(!showFilter)} className={`py-1 px-3 border rounded text-sm transition-all sm:hidden ${showFilter ? 'bg-primary text-white' : ''}`}>Specialities</button>
-        <div className={`flex-col gap-4 text-sm text-gray-600 ${showFilter ? 'flex' : 'hidden sm:flex'}`}>
+        <div role='group' aria-label='Speciality' className={`flex-col gap-4 text-sm text-gray-600 w-full sm:w-auto ${showFilter ? 'flex' : 'hidden sm:flex'}`}>
           {specialties.data?.map(s => {
             const on = specialty === String(s.id)
             return (
               <button key={s.id} aria-pressed={on} onClick={() => set('specialty', on ? '' : String(s.id))}
-                      className={`w-[94vw] sm:w-auto text-left pl-3 py-1.5 pr-16 border border-gray-300 rounded transition-all ${on ? 'bg-primary-soft text-black' : ''}`}>
+                      className={`w-full sm:w-auto text-left pl-3 py-1.5 pr-16 border border-gray-300 rounded transition-all ${on ? 'bg-primary-soft text-black' : ''}`}>
                 {s.name}
               </button>
             )
@@ -79,6 +80,7 @@ export default function Doctors() {
           {doctors.loading && <Loading />}
           {doctors.error && <ErrorBox message={doctors.error} onRetry={doctors.reload} />}
           {doctors.data && doctors.data.content.length === 0 && <Empty>{date ? 'No doctor has a free slot on this day.' : 'No doctors found.'}</Empty>}
+          <p role='status' className='sr-only'>{!doctors.loading && doctors.data && `${doctors.data.totalElements} ${doctors.data.totalElements === 1 ? 'doctor' : 'doctors'} found`}</p>
           <div className='grid grid-cols-auto gap-4 gap-y-6'>
             {doctors.data?.content.map(d => <DoctorCard key={d.id} doctor={d} date={date} />)}
           </div>

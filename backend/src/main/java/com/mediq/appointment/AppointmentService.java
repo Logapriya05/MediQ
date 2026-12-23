@@ -268,6 +268,7 @@ public class AppointmentService {
                 || (caller.isPatient() && a.getPatient().getId().equals(caller.id()))
                 || (caller.isDoctor() && a.getDoctor().getUserId().equals(caller.id()));
         if (!allowed) throw ApiException.notFound("Appointment");
+        if (caller.isDoctor() && !a.getDoctor().isApproved()) throw ApiException.doctorNotApproved();
     }
 
     private boolean withinCutoff(Appointment a, Instant now) {

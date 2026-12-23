@@ -1,41 +1,37 @@
 package com.mediq.notification;
 
 import com.mediq.common.ApiException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Clock;
 import java.util.List;
 
 /**
- * In-app notifications. Written AFTER the booking/payment transaction commits, in a new
- * transaction, and failures are swallowed: a notification problem can never roll back
- * a confirmed appointment.
+ * In-app notifications. A message is stored for delivery in the caller's transaction, so it exists exactly when the change
+ * was committed. NotificationDeliverer then puts it into the user's list, with retries: a delivery problem can never
+ * roll back a confirmed appointment.
  */
 @Service
 public class NotificationService {
-    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private final NotificationRepository repository;
+    private final NotificationDeliveryRepository deliveries;
     private final Clock clock;
 
-    public NotificationService(NotificationRepository repository, Clock clock) {
+    public NotificationService(NotificationRepository repository, NotificationDeliveryRepository deliveries, Clock clock) {
         this.repository = repository;
+        this.deliveries = deliveries;
         this.clock = clock;
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void on(NotificationRequested event) {
-        try {
-            repository.save(new Notification(event.userId(), event.type(), event.message(), clock.instant()));
-        } catch (RuntimeException ex) {
-            log.warn("Notification {} for user {} could not be stored: {}", event.type(), event.userId(), ex.toString());
-        }
+    /** Spring publishes the returned event, which starts the delivery after the commit. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public NotificationQueued on(NotificationRequested event) {
+        return new NotificationQueued(deliveries.save(
+                new NotificationDelivery(event.userId(), event.type(), event.message(), clock.instant())).getId());
     }
 
     @Transactional(readOnly = true)

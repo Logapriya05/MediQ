@@ -22,7 +22,7 @@ const doctorPage = {
 
 async function chooseSlot() {
   const day = String(Number(localDateKey(slot.startAt, TZ).slice(8)))
-  await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^[A-Z]{3}\\s*${day}$`) }))
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^[A-Z]{3}\\s*${day}\\D`) }))
   await userEvent.click(await screen.findByRole('button', { name: /1[01]:00/ }))
 }
 

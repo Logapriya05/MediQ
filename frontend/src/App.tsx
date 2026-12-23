@@ -4,7 +4,8 @@ import 'react-toastify/dist/ReactToastify.css'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import WakingBanner from './components/WakingBanner'
-import RequireRole from './components/RequireRole'
+import PageTitle, { RouteFocus } from './components/PageTitle'
+import RequireRole, { ApprovedDoctor } from './components/RequireRole'
 import Home from './pages/Home'
 import Doctors from './pages/Doctors'
 import Appointment from './pages/Appointment'
@@ -32,10 +33,12 @@ export default function App() {
   const { user } = useAuth()
   return (
     <div className='mx-4 sm:mx-[10%]'>
-      <ToastContainer position='top-right' autoClose={3500} />
+      <a href='#main' className='sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-50 focus:bg-white focus:px-4 focus:py-2 focus:rounded'>Skip to content</a>
+      <RouteFocus />
+      <ToastContainer position='top-right' autoClose={8000} />
       <Navbar />
       <WakingBanner />
-      <Routes>
+      <main id='main' tabIndex={-1}><Routes>
         <Route path='/' element={<Home />} />
         <Route path='/doctors' element={<Doctors />} />
         <Route path='/appointment/:doctorId' element={<Appointment />} />
@@ -47,8 +50,8 @@ export default function App() {
         <Route path='/my-appointments/:id' element={<RequireRole role='PATIENT'><AppointmentDetail /></RequireRole>} />
         <Route path='/my-profile' element={<RequireRole role='PATIENT'><MyProfile /></RequireRole>} />
         <Route path='/notifications' element={user ? <Notifications /> : <Login />} />
-        <Route path='/doctor/appointments' element={<RequireRole role='DOCTOR'><DoctorAppointments /></RequireRole>} />
-        <Route path='/doctor/schedule' element={<RequireRole role='DOCTOR'><DoctorSchedule /></RequireRole>} />
+        <Route path='/doctor/appointments' element={<ApprovedDoctor title='My appointments'><DoctorAppointments /></ApprovedDoctor>} />
+        <Route path='/doctor/schedule' element={<ApprovedDoctor title='Schedule'><DoctorSchedule /></ApprovedDoctor>} />
         <Route path='/doctor/profile' element={<RequireRole role='DOCTOR'><DoctorProfile /></RequireRole>} />
         <Route path='/admin' element={<RequireRole role='ADMIN'><AdminDashboard /></RequireRole>} />
         <Route path='/admin/doctors' element={<RequireRole role='ADMIN'><AdminDoctors /></RequireRole>} />
@@ -57,8 +60,8 @@ export default function App() {
         <Route path='/admin/settings' element={<RequireRole role='ADMIN'><AdminSettings /></RequireRole>} />
         <Route path='/admin/audit' element={<RequireRole role='ADMIN'><AdminAudit /></RequireRole>} />
         <Route path='/admin/system' element={<RequireRole role='ADMIN'><AdminSystem /></RequireRole>} />
-        <Route path='*' element={<p className='py-20 text-center text-zinc-500'>Page not found.</p>} />
-      </Routes>
+        <Route path='*' element={<PageTitle title='Page not found' className='py-20 text-center text-zinc-500' />} />
+      </Routes></main>
       <Footer />
     </div>
   )

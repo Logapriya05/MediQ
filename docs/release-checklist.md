@@ -29,6 +29,7 @@ no known vulnerabilities, and no version overrides needed (ADR-028). `npm audit`
 | Thin controllers, rules in services, database as source of truth | [code-walkthrough.md](code-walkthrough.md) |
 | No provider call inside a transaction | `PaymentService.createOrder`, `RefundService.process`, ADR-006 |
 | Notifications never undo a booking | `InAppNotificationIT`, `AppointmentEmailIT` |
+| Delivery status, retries and error of each in-app message and email | `InAppNotificationIT`, `AppointmentEmailIT`; counts on the admin page **System** |
 
 ## Security and privacy
 
@@ -37,7 +38,8 @@ no known vulnerabilities, and no version overrides needed (ADR-028). `npm audit`
 | BCrypt, signed tokens valid for 2 hours, disabled accounts stop at once | `AuthService`, `JwtService`, `AdminManagementIT` |
 | Rate limits for login, registration, booking, payment | `RateLimitIT` |
 | Validation; no mass assignment | Request records contain only fields the caller may set |
-| Doctor approval before patients can see or book | `AccessControlIT`. A pending doctor may already prepare profile and hours |
+| Doctor approval before patients can see or book | `AccessControlIT` |
+| Doctor functions only after approval: schedule, leave, appointments, profile changes | `AccessControlIT`. A pending or rejected doctor can only read the own profile |
 | License reference only for admins | `DoctorDtos` |
 | No health text in logs, audit, emails or admin views | `MonitoringIT`, `AccessControlIT`, `EmailTemplates` |
 | HTTPS, secrets outside Git, made-up demo data | [deploy.md](deploy.md), `.env.example`, `DemoDataSeeder` |
@@ -90,7 +92,8 @@ no known vulnerabilities, and no version overrides needed (ADR-028). `npm audit`
 | Constraints, indexes, decimal money with currency, UTC | [database.md](database.md) |
 | OpenAPI, consistent errors, paging | `/v3/api-docs`, `ApiAccessIT`, `GlobalExceptionHandler` |
 | Conflict refreshes the free times; the payment redirect proves nothing | `booking.test.tsx` |
-| Loading, empty and error states; keyboard use of menus and dialogs | `booking.test.tsx`, `management.test.tsx`, `access.test.tsx`. No full accessibility audit was done |
+| Loading, empty and error states; keyboard use of menus and dialogs | `booking.test.tsx`, `management.test.tsx`, `access.test.tsx` |
+| Accessible forms and validation | [accessibility.md](accessibility.md), `accessibility.test.tsx`. Not tried with a real screen reader |
 
 `appointment_slots` from the suggested tables does not exist on purpose: the appointment row is the reservation (ADR-002).
 

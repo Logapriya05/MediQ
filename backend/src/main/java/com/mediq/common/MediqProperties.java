@@ -6,7 +6,7 @@ import java.util.List;
 
 @ConfigurationProperties(prefix = "mediq")
 public record MediqProperties(Jwt jwt, Cors cors, Booking booking, Payments payments, RateLimit rateLimit, Mail mail,
-                              Retention retention, Seed seed) {
+                              Notifications notifications, Retention retention, Seed seed) {
     public record RateLimit(boolean enabled) {}
     public record Jwt(String secret, long ttlMinutes) {}
     public record Cors(List<String> allowedOrigins) {}
@@ -20,6 +20,8 @@ public record MediqProperties(Jwt jwt, Cors cors, Booking booking, Payments paym
     }
     /** reminderHours: how many hours before the start each reminder goes out. */
     public record Mail(boolean enabled, String from, String appUrl, List<Integer> reminderHours, long sweepMs) {}
+    /** sweepMs: how often in-app messages that did not get through are tried again. */
+    public record Notifications(long sweepMs) {}
     public record Retention(boolean enabled, long sweepMs, int healthNotesDays, int messagesDays, int auditDays,
                             int disabledPatientsDays) {
         /** Deleting cannot be undone, so a typo such as 0 must stop the start instead of emptying the tables. */

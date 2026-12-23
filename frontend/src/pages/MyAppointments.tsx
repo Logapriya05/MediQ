@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import { api, ApiError, errorMessage } from '../api'
+import { api, ApiError } from '../api'
+import { toastError } from '../notify'
 import { useApi } from '../useApi'
 import { useAuth } from '../auth'
 import { openRazorpay } from '../razorpay'
@@ -12,6 +13,7 @@ import Modal from '../components/Modal'
 import CancelDialog from '../components/CancelDialog'
 import SlotPicker from '../components/SlotPicker'
 import { Empty, ErrorBox, Loading } from '../components/States'
+import PageTitle from '../components/PageTitle'
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
@@ -44,7 +46,7 @@ export default function MyAppointments() {
       else if (payment.checkoutUrl) window.location.assign(payment.checkoutUrl) // comes back with ?checkout=
       else if (payment.provider === 'stripe') await checkPayment(a.id, true) // already paid, or the page has expired
       else setPaying({ appt: a, payment })
-    } catch (e) { toast.error(errorMessage(e)); list.reload() } finally { setBusyId(null) }
+    } catch (e) { toastError(e); list.reload() } finally { setBusyId(null) }
   }
 
   const payWithRazorpay = async (a: Appointment, payment: Payment) => {
@@ -87,7 +89,7 @@ export default function MyAppointments() {
     returnHandled.current = true
     setParams({}, { replace: true })
     setBusyId(id)
-    checkPayment(id, checkout === 'done').catch(e => toast.error(errorMessage(e))).finally(() => setBusyId(null))
+    checkPayment(id, checkout === 'done').catch(e => toastError(e)).finally(() => setBusyId(null))
   })
 
   if (list.loading && !list.data) return <Loading />
@@ -95,7 +97,7 @@ export default function MyAppointments() {
 
   return (
     <div>
-      <p className='pb-3 mt-12 font-medium text-zinc-700 border-b'>My appointments</p>
+      <PageTitle title='My appointments' className='pb-3 mt-12 font-medium text-zinc-700 border-b' />
       {policy && list.data && list.data.content.length > 0 && (
         <p className='text-xs text-zinc-500 mt-2'>
           Pay within {policy.paymentHoldMinutes} minutes of booking to keep the slot. You can cancel{policy.maxReschedules > 0 && ' or reschedule'} until{' '}
@@ -103,13 +105,13 @@ export default function MyAppointments() {
         </p>
       )}
       {list.data?.content.length === 0 && <div className='mt-6'><Empty>No appointments yet. Find a doctor and book a slot.</Empty></div>}
-      {list.data?.content.map(a => {
+      <ul>{list.data?.content.map(a => {
         const active = a.status === 'PENDING_PAYMENT' || a.status === 'CONFIRMED'
         return (
-          <div key={a.id} className='grid grid-cols-[1fr_2fr] gap-4 sm:flex sm:gap-6 py-2 border-b'>
-            <img className='w-32 bg-primary-light rounded' src={a.doctorImageUrl ?? '/doctors/doc1.png'} alt={a.doctorName} />
+          <li key={a.id} className='grid grid-cols-[1fr_2fr] gap-4 sm:flex sm:gap-6 py-2 border-b'>
+            <img className='w-32 bg-primary-light rounded' src={a.doctorImageUrl ?? '/doctors/doc1.png'} alt='' />
             <div className='flex-1 text-sm text-[#5E5E5E]'>
-              <p className='text-[#262626] text-base font-semibold'>{a.doctorName}</p>
+              <h2 id={`appt-${a.id}`} className='text-[#262626] text-base font-semibold'>{a.doctorName}<span className='sr-only'>, {fmtDateTime(a.startAt, a.doctorTimezone)}</span></h2>
               <p>{a.doctorSpecialty}</p>
               <p className='mt-1'><span className='text-sm text-[#3C3C3C] font-medium'>Date & Time:</span> {fmtDateTime(a.startAt, a.doctorTimezone)}</p>
               <p><span className='text-[#3C3C3C] font-medium'>Fee:</span> {fmtMoney(a.fee, a.currency)}</p>
@@ -120,20 +122,20 @@ export default function MyAppointments() {
               {a.status === 'PENDING_PAYMENT' && a.expiresAt &&
                 <p className='text-xs text-amber-700 mt-1'>Slot held until {fmtTime(a.expiresAt, a.doctorTimezone)}. Pay before then to confirm.</p>}
               {a.paymentStatus === 'REFUND_PENDING' && <p className='text-xs text-sky-700 mt-1'>Your refund is being processed.</p>}
-              {a.paymentStatus === 'REFUND_FAILED' && <p className='text-xs text-red-600 mt-1'>Your refund is delayed. Our team has been asked to look at it.</p>}
+              {a.paymentStatus === 'REFUND_FAILED' && <p className='text-xs text-red-700 mt-1'>Your refund is delayed. Our team has been asked to look at it.</p>}
               {a.paymentStatus === 'REFUNDED' && <p className='text-xs text-zinc-500 mt-1'>Refunded in full. Banks can take a few working days to show it.</p>}
             </div>
             <div className='col-span-2 flex flex-col gap-2 justify-end text-sm text-center'>
               {a.status === 'PENDING_PAYMENT' &&
-                <button disabled={busyId === a.id} onClick={() => startPayment(a)} className='btn-primary sm:min-w-48'>Pay online</button>}
+                <button aria-describedby={`appt-${a.id}`} disabled={busyId === a.id} onClick={() => startPayment(a)} className='btn-primary sm:min-w-48'>Pay online</button>}
               {active && (!policy || a.rescheduleCount < policy.maxReschedules) &&
-                <button disabled={busyId === a.id} onClick={() => setRescheduling(a)} className='btn-outline sm:min-w-48'>Reschedule</button>}
+                <button aria-describedby={`appt-${a.id}`} disabled={busyId === a.id} onClick={() => setRescheduling(a)} className='btn-outline sm:min-w-48'>Reschedule</button>}
               <Link to={`/my-appointments/${a.id}`} aria-label={`Details of appointment ${a.id}`} className='text-primary underline sm:min-w-48'>Details</Link>
-              {active && <button disabled={busyId === a.id} onClick={() => setCancelling(a)} className='btn-danger sm:min-w-48'>Cancel appointment</button>}
+              {active && <button aria-describedby={`appt-${a.id}`} disabled={busyId === a.id} onClick={() => setCancelling(a)} className='btn-danger sm:min-w-48'>Cancel appointment</button>}
             </div>
-          </div>
+          </li>
         )
-      })}
+      })}</ul>
 
       {paying && <FakeCheckout appt={paying.appt} payment={paying.payment}
                                onDone={a => { if (a) replace(a); setPaying(null) }} />}
@@ -158,12 +160,12 @@ function FakeCheckout({ appt, payment, onDone }: { appt: Appointment; payment: P
       for (let i = 0; i < 10; i++) {
         const a = await api.get<Appointment>(`/api/v1/appointments/${appt.id}`)
         if (a.status === 'CONFIRMED') { toast.success('Payment verified. Appointment confirmed!'); onDone(a); return }
-        if (a.paymentStatus === 'FAILED') { toast.error('Payment failed. You can try again.'); onDone(a); return }
+        if (a.paymentStatus === 'FAILED') { toastError('Payment failed. You can try again.'); onDone(a); return }
         await sleep(1000)
       }
       toast.info('Still waiting for the payment provider. Refresh in a moment.')
       onDone()
-    } catch (e) { toast.error(errorMessage(e)); onDone() }
+    } catch (e) { toastError(e); onDone() }
   }
 
   return (
@@ -178,7 +180,7 @@ function FakeCheckout({ appt, payment, onDone }: { appt: Appointment; payment: P
         </p>
       </div>
       {state === 'waiting'
-        ? <p className='mt-6 text-sm text-zinc-600'>Waiting for payment confirmation from the provider…</p>
+        ? <p role='status' className='mt-6 text-sm text-zinc-600'>Waiting for payment confirmation from the provider…</p>
         : <div className='flex gap-3 mt-6'>
             <button className='btn-primary' onClick={() => simulate(true)}>Pay (test success)</button>
             <button className='btn-outline' onClick={() => simulate(false)}>Simulate failure</button>
@@ -200,7 +202,7 @@ function RescheduleDialog({ appt, policy, onDone }: { appt: Appointment; policy:
       toast.success('Appointment rescheduled')
       onDone(a)
     } catch (e) {
-      toast.error(errorMessage(e))
+      toastError(e)
       setBusy(false)
       if (e instanceof ApiError && e.code === 'SLOT_UNAVAILABLE') { setSlot(null); setRefreshKey(k => k + 1) }
     }

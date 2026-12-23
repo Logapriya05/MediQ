@@ -421,7 +421,7 @@ class StripePaymentIT extends IntegrationTestBase {
     private static StripePaymentProvider provider(String key, String baseUrl, Instant now) {
         var config = new MediqProperties.Payments.Stripe(baseUrl, key, "");
         return new StripePaymentProvider(new MediqProperties(null, null, null,
-                new MediqProperties.Payments("stripe", 1000, 1000, null, null, config), null, null, null, null),
+                new MediqProperties.Payments("stripe", 1000, 1000, null, null, config), null, null, null, null, null),
                 new ObjectMapper(), RestClient.builder(), Clock.fixed(now, java.time.ZoneOffset.UTC));
     }
 }

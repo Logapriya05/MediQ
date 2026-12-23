@@ -32,5 +32,8 @@ Implemented and tested is listed in the README. These are **not** done yet:
 * **DST edge cases**: slots in a DST gap are skipped, and a local hour that happens twice is offered once (the first one).
 * **Data retention** periods suit a demo and were not checked against medical-records law. Patients cannot delete their own
   account; an admin disables it (see [data-retention.md](data-retention.md)).
+* **Accessibility** was checked with tools, a keyboard and measurements, not with a real screen reader. A login ends after 2 hours without
+  a warning. See [accessibility.md](accessibility.md).
+* **Withdrawing a doctor's approval** closes their appointments to them but cancels nothing. An admin cancels what should not take place.
 * **Frontend tests** run in a simulated browser (jsdom) with a scripted backend. There is no automated test of the real
   frontend and backend together, and styling is not tested.

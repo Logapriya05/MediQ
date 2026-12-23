@@ -148,9 +148,9 @@ The [live demo](#live-demo) runs on free hosting from Render and Neon, set up by
 
 ```bash
 cd backend
-./mvnw test     # 148 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
+./mvnw test     # 154 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
-npm test        # 46 tests: pages, API client, time zones (Vitest, Testing Library)
+npm test        # 73 tests: pages, accessibility, API client, time zones (Vitest, Testing Library)
 npm run build   # TypeScript type-check + production build
 ```
 
@@ -248,6 +248,7 @@ in memory, so they hold for a single backend instance.
 | [docs/code-walkthrough.md](docs/code-walkthrough.md) | What each module does and why |
 | [docs/database.md](docs/database.md) | ER diagram and the rules the database enforces |
 | [docs/api-access.md](docs/api-access.md) | Who may call each endpoint (checked by a test) |
+| [docs/accessibility.md](docs/accessibility.md) | What was checked and fixed, and what was not |
 | [docs/operations.md](docs/operations.md) | Migrations, backup and recovery |
 | [docs/release-checklist.md](docs/release-checklist.md) | Every requirement with its proof |
 | [docs/api-examples.md](docs/api-examples.md) | Requests and responses |

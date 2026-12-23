@@ -120,8 +120,14 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 * Corrected the test counts in the README and the outdated "Known gap" in docs/double-booking.md.
 * 148 backend and 46 frontend tests pass. **Not tested:** the real Stripe API, only a stub of it.
 
+## 2026-12-23 — Message delivery, doctor approval, accessibility
+
+* In-app messages have a delivery status and are repeated after a failure (migration V7). Doctor functions need an admin's approval.
+* Accessibility audit of 37 screens and fixes: [docs/accessibility.md](docs/accessibility.md).
+* 154 backend and 73 frontend tests pass. **Not tested:** a real screen reader.
+
 ## 2026-12-23 — Spring Boot 4.1
 
 * Moved from Spring Boot 3.5.16 to 4.1.4, which closes the remaining known Spring vulnerabilities (ADR-028).
 * 105 API calls sent to the old and the new version, on copies of one database, gave the same answers apart from the differences in ADR-028.
-* 148 backend tests pass. **Not tested:** the real Stripe API, only a stub of it.
+* 154 backend tests pass. **Not tested:** the real Stripe API, only a stub of it.

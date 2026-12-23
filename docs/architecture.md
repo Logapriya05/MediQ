@@ -9,7 +9,7 @@ React + TypeScript (Vite)  ──/api──▶  Spring Boot 4 (one deployable, m
                                        ├─ schedule      weekly rules, exceptions, slot generation
                                        ├─ appointment   booking, cancel, reschedule, expiry job, state machine
                                        ├─ payment       provider adapter, orders, webhooks, state machine
-                                       ├─ notification  in-app notifications (after commit), email outbox + reminders
+                                       ├─ notification  in-app messages and emails, both with an outbox + reminders
                                        ├─ audit         append-only audit events
                                        ├─ admin         approval, users, specialties, dashboards, audit views
                                        ├─ retention     daily deletion of old personal data
@@ -201,6 +201,7 @@ Both are enforced in the entity (`transitionTo`), so no code path can skip them.
 | `V4__email_outbox.sql` | `email_messages` |
 | `V5__admin_reconciliation_retention.sql` | `booking_policy` (at most one row), `payments.reconcile_next_at`, `users.disabled_at` and `erased_at` |
 | `V6__booking_idempotency.sql` | `appointments.idempotency_key` |
+| `V7__notification_deliveries.sql` | `notification_deliveries` |
 
 Important constraints and indexes: unique `lower(email)`; exclusion constraint on appointments; unique
 `(provider, provider_event_id)`; unique provider order/payment ids; unique `(appointment_id, idempotency_key)`;

@@ -72,6 +72,7 @@ class MonitoringIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.endpoints[*].route", hasItem("/api/v1/doctors")))
                 .andExpect(jsonPath("$.resources.dbConnectionsMax").value(20))
                 .andExpect(jsonPath("$.queues.refundsPending").value(0))
+                .andExpect(jsonPath("$.queues.messagesDue").value(0)).andExpect(jsonPath("$.queues.messagesFailed").value(0))
                 .andExpect(jsonPath("$.last24h.APPOINTMENT_BOOKED").value(1));
     }
 

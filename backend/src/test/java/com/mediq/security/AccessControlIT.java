@@ -10,6 +10,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -99,6 +102,53 @@ class AccessControlIT extends IntegrationTestBase {
         mvc.perform(post("/api/v1/admin/doctors/" + pending.getId() + "/approve").header("Authorization", bearer(admin)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.approvalStatus").value("APPROVED"));
         mvc.perform(get("/api/v1/doctors/" + pending.getId())).andExpect(status().isOk());
+    }
+
+    @Test
+    void doctorFunctionsNeedAnApprovedProfile() throws Exception {
+        User admin = admin();
+        User d = doctor("new@test", ApprovalStatus.PENDING);
+        String hours = """
+                {"rules":[{"weekday":1,"startTime":"09:00","endTime":"12:00","slotDurationMinutes":20}]}""";
+        String leave = "{\"startAt\":\"" + tomorrowAt(9, 0) + "\",\"endAt\":\"" + tomorrowAt(10, 0) + "\",\"type\":\"LEAVE\"}";
+
+        for (ApprovalStatus closed : new ApprovalStatus[]{ApprovalStatus.PENDING, ApprovalStatus.REJECTED}) {
+            jdbc.update("UPDATE doctor_profiles SET approval_status = ?", closed.name());
+            mvc.perform(get("/api/v1/doctor/profile").header("Authorization", bearer(d))).andExpect(status().isOk());
+            for (var refused : List.of(
+                    patch("/api/v1/doctor/profile").content("{\"about\":\"changed\"}"),
+                    get("/api/v1/doctor/schedule"), put("/api/v1/doctor/schedule").content(hours),
+                    get("/api/v1/doctor/schedule-exceptions"), post("/api/v1/doctor/schedule-exceptions").content(leave),
+                    delete("/api/v1/doctor/schedule-exceptions/1"), get("/api/v1/doctor/appointments"),
+                    post("/api/v1/doctor/appointments/1/complete"), post("/api/v1/doctor/appointments/1/no-show"))) {
+                mvc.perform(refused.contentType(MediaType.APPLICATION_JSON).header("Authorization", bearer(d)))
+                        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("DOCTOR_NOT_APPROVED"));
+            }
+        }
+        assertThat(schedules.findByDoctorIdOrderByWeekdayAscStartTimeAsc(d.getId())).hasSize(7); // unchanged
+        assertThat(jdbc.queryForObject("SELECT about FROM doctor_profiles", String.class)).isEqualTo("About");
+
+        // The approval counts at once, with the token the doctor already has, and the doctor is told.
+        mvc.perform(post("/api/v1/admin/doctors/" + d.getId() + "/approve").header("Authorization", bearer(admin))).andExpect(status().isOk());
+        mvc.perform(put("/api/v1/doctor/schedule").contentType(MediaType.APPLICATION_JSON).content(hours).header("Authorization", bearer(d)))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/notifications").header("Authorization", bearer(d)))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].type").value("DOCTOR_APPROVED"));
+    }
+
+    @Test
+    void withdrawnApprovalClosesTheDoctorsAppointmentsButNotThePatients() throws Exception {
+        User d = doctor("d@test");
+        User p = patient("p@test");
+        var a = appointments.book(as(p), new BookAppointmentRequest(d.getId(), tomorrowAt(10, 0), "private"), null).appointment();
+        String path = "/api/v1/appointments/" + a.id();
+        mvc.perform(post("/api/v1/admin/doctors/" + d.getId() + "/reject").header("Authorization", bearer(admin()))).andExpect(status().isOk());
+
+        mvc.perform(get(path).header("Authorization", bearer(d)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("DOCTOR_NOT_APPROVED"));
+        mvc.perform(post(path + "/cancel").header("Authorization", bearer(d))).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", bearer(p))).andExpect(status().isOk());
+        mvc.perform(post(path + "/cancel").header("Authorization", bearer(p))).andExpect(status().isOk());
     }
 
     @Test

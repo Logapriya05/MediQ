@@ -48,4 +48,6 @@ public interface DoctorProfileRepository extends JpaRepository<DoctorProfile, Lo
     Page<DoctorProfile> findAllWithDetails(Pageable pageable);
 
     long countByApprovalStatus(ApprovalStatus status);
+
+    boolean existsByUserIdAndApprovalStatus(Long userId, ApprovalStatus status);
 }

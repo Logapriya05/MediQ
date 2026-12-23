@@ -14,7 +14,7 @@ fails when a row is missing or wrong. The live description of requests and respo
 | Endpoint | Access | Ownership and limits |
 |---|---|---|
 | `POST /auth/register` | everyone | Creates patients only; the role cannot be sent |
-| `POST /auth/register-doctor` | everyone | Starts as `PENDING`: not listed and not bookable until an admin approves |
+| `POST /auth/register-doctor` | everyone | Starts as `PENDING`: not listed, not bookable and without doctor functions until an admin approves |
 | `POST /auth/login` | everyone | Same error for unknown email and wrong password; disabled accounts are refused |
 | `GET /me` | signed in | Own account |
 | `PATCH /me` | signed in | Own account; email, role and status cannot be changed |
@@ -48,7 +48,8 @@ fails when a row is missing or wrong. The live description of requests and respo
 
 ## Doctors
 
-A doctor who is not approved yet can prepare profile and hours. Nobody can see or book them, so there are no patients to reach.
+Only for approved doctors (`ApprovedDoctorInterceptor`). While the profile is pending or rejected, everything here except reading the own
+profile answers `403 DOCTOR_NOT_APPROVED`, and so do `GET /appointments/{id}` and `cancel` for that doctor. `AccessControlIT` checks it.
 
 | Endpoint | Access | Ownership and limits |
 |---|---|---|
