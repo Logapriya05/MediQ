@@ -155,7 +155,7 @@ public class AppointmentService {
                 p.requestRefund(now); // RefundService sends it to the provider after this commits
                 refundOutcome = "REFUND_PENDING";
             } else if (p.getStatus().isOpen()) {
-                p.transitionTo(PaymentStatus.FAILED, now); // close the open order so a late success triggers a refund
+                p.closeWithAppointment(now); // a late success triggers a refund
             }
         }
         audit.record(caller.id(), "APPOINTMENT_CANCELLED", "APPOINTMENT", a.getId(),
@@ -233,12 +233,16 @@ public class AppointmentService {
         emails.confirmed(a);
     }
 
-    /** Frees slots whose payment hold ran out. Runs periodically; each row is locked and re-checked. */
+    /**
+     * Frees slots whose payment hold ran out. Runs periodically; each row is locked and re-checked.
+     * @param keep appointments to leave alone this time, because it is not known yet whether they were paid
+     */
     @Transactional
-    public int expireStalePendingAppointments() {
+    public int expireStalePendingAppointments(Set<Long> keep) {
         Instant now = clock.instant();
         int count = 0;
         for (Long id : appointments.findExpiredPendingIds(now)) {
+            if (keep.contains(id)) continue;
             Appointment a = appointments.findByIdForUpdate(id).orElse(null);
             if (a == null || a.getStatus() != AppointmentStatus.PENDING_PAYMENT
                     || a.getExpiresAt() == null || !a.getExpiresAt().isBefore(now)) {
@@ -246,7 +250,7 @@ public class AppointmentService {
             }
             a.transitionTo(AppointmentStatus.EXPIRED, now);
             for (Payment p : payments.findByAppointmentIdForUpdate(id)) {
-                if (p.getStatus().isOpen()) p.transitionTo(PaymentStatus.FAILED, now);
+                if (p.getStatus().isOpen()) p.closeWithAppointment(now);
             }
             audit.record(null, "APPOINTMENT_EXPIRED", "APPOINTMENT", id, null);
             count++;

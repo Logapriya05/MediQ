@@ -109,7 +109,7 @@ class ConcurrentBookingIT extends IntegrationTestBase {
         User p = patient("p@test");
         var a = service.book(as(p), new BookAppointmentRequest(doctor.getId(), tomorrowAt(15, 0), null), null).appointment();
         jdbc.update("UPDATE appointments SET expires_at = now() - interval '1 minute' WHERE id = ?", a.id());
-        assertThat(service.expireStalePendingAppointments()).isEqualTo(1);
+        assertThat(service.expireStalePendingAppointments(java.util.Set.of())).isEqualTo(1);
         assertThat(service.get(as(p), a.id()).status()).isEqualTo(AppointmentStatus.EXPIRED);
         service.book(as(patient("p2@test")), new BookAppointmentRequest(doctor.getId(), tomorrowAt(15, 0), null), null);
     }

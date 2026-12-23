@@ -1,5 +1,6 @@
 package com.mediq.payment;
 
+import com.mediq.appointment.Appointment;
 import com.mediq.appointment.AppointmentRepository;
 import com.mediq.appointment.AppointmentStatus;
 import com.mediq.audit.AuditService;
@@ -13,6 +14,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Finds payments whose webhook never arrived and whose browser never came back: asks the provider about every order
@@ -29,6 +32,8 @@ public class PaymentReconciler {
     static final Duration WINDOW = Duration.ofHours(24);
     /** If the provider never gave an answer at all, stop here and leave it to a person. */
     static final Duration GIVE_UP = Duration.ofDays(7);
+    /** How long a slot stays blocked after its hold when the provider does not say whether it was paid. */
+    static final Duration RELEASE_GRACE = Duration.ofMinutes(5);
     private static final Duration CLAIM = Duration.ofMinutes(2);
     private static final Duration MAX_PAUSE = Duration.ofHours(6);
 
@@ -60,7 +65,28 @@ public class PaymentReconciler {
         }
     }
 
-    private record Claim(String provider, String orderId) {}
+    /**
+     * Called just before expired holds are released. Closes the provider's payment page and looks for a payment made in the
+     * last moments, which still confirms the appointment. Without this, a patient could pay for a slot that is gone.
+     * @return appointments to keep for now, because the provider did not answer
+     */
+    public Set<Long> settleExpiredHolds() {
+        Set<Long> keep = new HashSet<>();
+        Instant now = clock.instant();
+        for (Payment p : payments.findOrdersOfExpiredHolds(now)) {
+            try {
+                paymentService.closeAndApplyCaptures(p.getProvider(), p.getProviderOrderId());
+            } catch (RuntimeException e) {
+                log.warn("Payment {} could not be settled before its slot is released: {}", p.getId(), e.getMessage());
+                boolean mayWait = appointments.findById(p.getAppointmentId()).map(Appointment::getExpiresAt)
+                        .map(end -> end.plus(RELEASE_GRACE).isAfter(now)).orElse(false);
+                if (mayWait) keep.add(p.getAppointmentId());
+            }
+        }
+        return keep;
+    }
+
+    private record Claim(String provider, String orderId, boolean held) {}
 
     private void check(Long paymentId) {
         Claim claim = tx.execute(s -> {
@@ -68,13 +94,14 @@ public class PaymentReconciler {
             Payment p = payments.findByIdForUpdate(paymentId).orElseThrow();
             if (p.getReconcileNextAt() == null || p.getReconcileNextAt().isAfter(now)) return null; // settled or taken meanwhile
             p.scheduleReconciliation(now.plus(CLAIM));
-            return new Claim(p.getProvider(), p.getProviderOrderId());
+            return new Claim(p.getProvider(), p.getProviderOrderId(), slotIsHeld(p));
         });
         if (claim == null) return;
 
         boolean answered = true;
         try {
-            paymentService.applyCaptures(claim.provider(), claim.orderId());
+            if (claim.held()) paymentService.applyCaptures(claim.provider(), claim.orderId());
+            else paymentService.closeAndApplyCaptures(claim.provider(), claim.orderId()); // cancelled or expired
         } catch (PaymentProviderException e) {
             log.warn("Payment {} could not be checked: {}", paymentId, e.getMessage());
             answered = false;
@@ -93,11 +120,14 @@ public class PaymentReconciler {
             return;
         }
         // While the slot is held, a late answer costs the patient the slot: look often. Afterwards only a refund is at stake.
-        boolean held = appointments.findById(p.getAppointmentId())
-                .map(a -> a.getStatus() == AppointmentStatus.PENDING_PAYMENT).orElse(false);
-        Duration pause = held ? FIRST_CHECK : age.dividedBy(2);
+        Duration pause = slotIsHeld(p) ? FIRST_CHECK : age.dividedBy(2);
         if (pause.compareTo(FIRST_CHECK) < 0) pause = FIRST_CHECK;
         if (pause.compareTo(MAX_PAUSE) > 0) pause = MAX_PAUSE;
         p.scheduleReconciliation(now.plus(pause));
+    }
+
+    private boolean slotIsHeld(Payment p) {
+        return appointments.findById(p.getAppointmentId())
+                .map(a -> a.getStatus() == AppointmentStatus.PENDING_PAYMENT).orElse(false);
     }
 }

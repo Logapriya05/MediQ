@@ -104,3 +104,11 @@ MongoDB, Stripe). No Java code existed. New repo `mediq` created from scratch; o
 * 136 backend and 43 frontend tests pass. All three roles checked in the running app with a browser, with simulated payments. A backup was restored
   into an empty database and the backend started on it.
 * **Not tested:** backup against the live Neon database; a full Stripe payment on the live site. Java libraries were not scanned for known vulnerabilities.
+
+## 2026-12-23 — Stronger payments
+
+* The Stripe page is closed before a slot is released, and a payment made in the last seconds still confirms the appointment (ADR-027).
+* Fixed: a patient whose Stripe page had expired could not pay again; a repeated click could reopen the payment page of a cancelled or
+  expired appointment; a refund already made in the Stripe dashboard ended as "refund failed".
+* The site keeps checking after a network error, says at once when a late payment is refunded, and still checks after a new login.
+* 146 backend and 46 frontend tests pass. **Not tested:** the real Stripe API, only a stub of it.

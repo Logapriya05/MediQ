@@ -102,6 +102,18 @@ public class Payment {
         this.reconcileNextAt = now.plus(PaymentReconciler.FIRST_CHECK);
     }
 
+    /** The appointment was cancelled or expired. A payment that still gets through is refunded, so look for one soon. */
+    public void closeWithAppointment(Instant now) {
+        transitionTo(PaymentStatus.FAILED, now);
+        if (providerOrderId != null) this.reconcileNextAt = now;
+    }
+
+    /** The provider's order expired unpaid. Gives up the idempotency key, so that the next click starts a new payment. */
+    public void abandon(Instant now) {
+        if (status.isOpen()) transitionTo(PaymentStatus.FAILED, now);
+        this.idempotencyKey = null;
+    }
+
     /** Null means the provider does not have to be asked again. */
     public void scheduleReconciliation(Instant at) { this.reconcileNextAt = at; }
     public Instant getReconcileNextAt() { return reconcileNextAt; }

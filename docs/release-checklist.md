@@ -79,7 +79,9 @@ overrides in `backend/pom.xml`. `npm audit` reports none for the frontend.
 | Signature, amount, currency and order checked | `PaymentWebhookIT`, `StripePaymentIT`, `RazorpayPaymentIT` |
 | Duplicate, simultaneous, late and out-of-order events | `PaymentWebhookIT` |
 | Lost webhook, provider timeout, reconciliation | `StripePaymentIT`, `RazorpayPaymentIT`, `ProviderCircuitBreakerTest` |
-| Refunds happen once and can be retried | `RazorpayPaymentIT` |
+| Refunds happen once and can be retried | `RazorpayPaymentIT`, `StripePaymentIT` |
+| Nobody can pay for a released slot; a last-second payment still counts | `StripePaymentIT` (page closed before release) |
+| An expired payment page is replaced; simultaneous clicks share one payment | `StripePaymentIT` |
 | No card data | Cards are typed on the provider's page; no column exists for them ([database.md](database.md)) |
 
 ## Database, API, frontend

@@ -65,6 +65,17 @@ If a webhook is late or cannot reach the server, the browser calls `POST /appoin
 closes. It sends no payment data: the backend asks the provider's API which payments the order has and runs the same
 checks as for a webhook.
 
+### When the hold runs out
+
+The slot hold (15 minutes) is shorter than Stripe's shortest page lifetime (30 minutes). So before `AppointmentExpiryJob` releases a
+slot, `PaymentReconciler.settleExpiredHolds` closes the payment page at Stripe and then asks whether it was paid. A payment made in the
+last seconds still confirms the appointment. If Stripe does not answer, the slot stays blocked for up to 5 more minutes. After that it
+is released, and a payment that still arrives is refunded. A cancellation closes the page within about a minute, in the background.
+Razorpay orders cannot be closed, so there only the question and the refund apply.
+
+If the page expires while the slot is still held, the next click on **Pay online** abandons that payment and starts a new one. A repeated
+click never leads back to the payment page of a cancelled or expired appointment.
+
 ### Reconciliation
 
 `PaymentReconciler` covers the case where the webhook is lost and the browser never comes back. It runs every minute and asks

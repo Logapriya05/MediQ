@@ -176,3 +176,11 @@
 ## ADR-026 The access table is documentation that a test executes
 * **Decision:** `ApiAccessIT` reads docs/api-access.md and calls each endpoint in every role. OpenAPI comes from the controllers (springdoc).
 * **Consequences:** a new endpoint without a documented rule fails the build. The API description is public; it holds no data.
+
+## ADR-027 Close the payment page before releasing the slot
+* **Context:** a Stripe page lives at least 30 minutes, the slot hold 15. A patient could pay for a slot that was already gone and had to
+  wait for a refund.
+* **Decision:** close the page at Stripe, ask whether it was paid, and only then release the slot. Without an answer, wait up to 5 minutes.
+* **Alternatives:** a 30-minute hold (blocks slots longer for everyone); refund only (correct, but the patient pays for nothing).
+* **Consequences:** the expiry job calls the provider, outside any transaction. A Stripe outage can block a slot for 5 more minutes.
+  Late payments are still refunded, because the free demo backend can be asleep when a hold ends.

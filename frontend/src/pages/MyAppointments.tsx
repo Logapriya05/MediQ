@@ -56,12 +56,25 @@ export default function MyAppointments() {
   const checkPayment = async (id: number, submitted: boolean) => {
     for (let i = 0; i < (submitted ? 10 : 1); i++) {
       if (i > 0) await sleep(1500)
-      await api.post(`/api/v1/appointments/${id}/payment/sync`)
-      const latest = await api.get<Appointment>(`/api/v1/appointments/${id}`)
+      let latest: Appointment
+      try {
+        await api.post(`/api/v1/appointments/${id}/payment/sync`)
+        latest = await api.get<Appointment>(`/api/v1/appointments/${id}`)
+      } catch (e) {
+        // Money may have moved, so a short outage must not end the check. A refusal (4xx) will not change by asking again.
+        if (!submitted || (e instanceof ApiError && e.status > 0 && e.status < 500)) throw e
+        continue
+      }
       replace(latest)
       if (latest.status === 'CONFIRMED') { toast.success('Payment verified. Appointment confirmed!'); return }
+      if (latest.status !== 'PENDING_PAYMENT') {
+        toast.warn(latest.paymentStatus?.startsWith('REFUND')
+          ? 'Your payment arrived after the slot was released. It is refunded in full.'
+          : 'This slot is no longer held for you. Please book a new one.')
+        return
+      }
     }
-    toast.info(submitted ? 'This payment is not confirmed yet. Refresh in a moment.' : 'Payment not completed. You can try again while your slot is held.')
+    toast.info(submitted ? 'This payment is not confirmed yet. Do not pay again: we keep checking, and a payment we cannot use is refunded.' : 'Payment not completed. You can try again while your slot is held.')
   }
 
   // Back from the provider's own payment page.

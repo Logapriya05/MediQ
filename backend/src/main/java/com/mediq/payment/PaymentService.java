@@ -61,21 +61,39 @@ public class PaymentService {
     }
 
     public PaymentDto createOrder(CurrentUser caller, Long appointmentId, String idempotencyKey, String siteUrl) {
-        // Step 1 (transaction): validate and reserve an internal payment record.
-        Payment payment = tx.execute(status -> {
+        Payment payment = reserve(caller, appointmentId, idempotencyKey);
+        if (payment.getProviderOrderId() != null) {
+            PaymentDto existing = withCheckoutUrl(payment);
+            if (existing.checkoutUrl() != null || payment.getStatus().wasCaptured() || !isExpired(payment)) return existing;
+            // The provider's page ran out unpaid while the slot is still held: start again with a new one.
+            tx.executeWithoutResult(status -> {
+                appointmentService.lockAndLoad(appointmentId); // lock order: appointment first
+                Payment p = payments.findByIdForUpdate(payment.getId()).orElseThrow();
+                if (!p.getStatus().wasCaptured()) p.abandon(clock.instant());
+            });
+            Payment next = reserve(caller, appointmentId, idempotencyKey);
+            return next.getProviderOrderId() != null ? withCheckoutUrl(next) : placeOrder(next, siteUrl);
+        }
+        return placeOrder(payment, siteUrl);
+    }
+
+    /** Transaction: validates the request and returns the open payment, or a new internal payment record. */
+    private Payment reserve(CurrentUser caller, Long appointmentId, String idempotencyKey) {
+        return tx.execute(status -> {
             Instant now = clock.instant();
             Appointment a = appointmentService.lockAndLoad(appointmentId);
             if (!a.getPatient().getId().equals(caller.id())) throw ApiException.notFound("Appointment");
-            if (idempotencyKey != null) {
-                var existing = payments.findByAppointmentIdAndIdempotencyKey(appointmentId, idempotencyKey);
-                if (existing.isPresent()) return existing.get();
-            }
+            Payment repeated = idempotencyKey == null ? null
+                    : payments.findByAppointmentIdAndIdempotencyKey(appointmentId, idempotencyKey).orElse(null);
+            if (repeated != null && repeated.getStatus().wasCaptured()) return repeated;
+            // Checked for repeats too: a cancelled or expired appointment must not lead back to the payment page.
             if (a.getStatus() != AppointmentStatus.PENDING_PAYMENT) {
                 throw ApiException.conflict("NOT_AWAITING_PAYMENT", "Appointment is " + a.getStatus());
             }
             if (a.getExpiresAt() != null && a.getExpiresAt().isBefore(now)) {
                 throw ApiException.conflict("PAYMENT_WINDOW_EXPIRED", "The payment window for this slot has expired");
             }
+            if (repeated != null) return repeated;
             var open = payments.findByAppointmentIdForUpdate(appointmentId).stream()
                     .filter(p -> p.getStatus().isOpen()).findFirst();
             if (open.isPresent()) return open.get(); // one open order per appointment
@@ -85,28 +103,39 @@ public class PaymentService {
             audit.record(caller.id(), "PAYMENT_CREATED", "PAYMENT", p.getId(), "appointmentId=" + appointmentId);
             return p;
         });
+    }
 
-        if (payment.getProviderOrderId() != null) return withCheckoutUrl(payment);
-
-        // Step 2 (no transaction): network call to the provider.
+    private PaymentDto placeOrder(Payment payment, String siteUrl) {
+        // No transaction: network call to the provider.
         PaymentProvider provider = provider(payment.getProvider());
         String orderId;
         try {
             orderId = provider.createOrder(payment.getInternalReference(), toMinor(payment), payment.getCurrency(),
-                    siteUrl + "/my-appointments?appointment=" + appointmentId);
+                    siteUrl + "/my-appointments?appointment=" + payment.getAppointmentId());
         } catch (PaymentProviderException e) {
             throw providerUnavailable(e); // the payment stays CREATED; the next click tries again
         }
 
-        // Step 3 (transaction): store the provider order id.
+        // Transaction: store the provider order id. The row lock lets the first of two simultaneous clicks win.
         Payment ordered = tx.execute(status -> {
-            Payment p = payments.findById(payment.getId()).orElseThrow();
+            Payment p = payments.findByIdForUpdate(payment.getId()).orElseThrow();
             if (p.getProviderOrderId() == null) {
+                if (p.getStatus() != PaymentStatus.CREATED) {
+                    throw ApiException.conflict("NOT_AWAITING_PAYMENT", "The appointment was closed in the meantime");
+                }
                 p.attachProviderOrder(orderId, clock.instant());
             }
             return p;
         });
         return withCheckoutUrl(ordered);
+    }
+
+    private boolean isExpired(Payment p) {
+        try {
+            return provider(p.getProvider()).isExpired(p.getProviderOrderId());
+        } catch (PaymentProviderException e) {
+            throw providerUnavailable(e);
+        }
     }
 
     public PaymentDto latestForAppointment(CurrentUser caller, Long appointmentId) {
@@ -129,6 +158,12 @@ public class PaymentService {
             throw providerUnavailable(e);
         }
         return latestForAppointment(caller, appointmentId);
+    }
+
+    /** For an order whose slot is gone or about to go: first nobody can pay any more, then look whether somebody did. */
+    void closeAndApplyCaptures(String providerName, String orderId) {
+        provider(providerName).closeOrder(orderId);
+        applyCaptures(providerName, orderId);
     }
 
     /** Network call, so never inside a transaction. Also used by PaymentReconciler. */

@@ -137,6 +137,44 @@ describe('my appointments', () => {
     expect(backend.sent('POST', '/api/v1/appointments/7/payment/sync')).toHaveLength(1)
   })
 
+  it('keeps asking when the first check after paying fails', async () => {
+    let tries = 0
+    fakeBackend({
+      ...base(),
+      'POST /api/v1/appointments/7/payment/sync': () => {
+        if (++tries === 1) return new Problem(502, 'PAYMENT_PROVIDER_UNAVAILABLE')
+        current = appointment({ status: 'CONFIRMED', paymentStatus: 'CAPTURED' }); return {}
+      },
+    })
+    openApp('/my-appointments?appointment=7&checkout=done', { signedIn: true })
+    expect(await screen.findByText('confirmed', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(tries).toBe(2)
+  })
+
+  it('says at once that a payment for a released slot is refunded', async () => {
+    const backend = fakeBackend({
+      ...base(),
+      'POST /api/v1/appointments/7/payment/sync': () => { current = appointment({ status: 'EXPIRED', paymentStatus: 'REFUND_PENDING' }); return {} },
+    })
+    openApp('/my-appointments?appointment=7&checkout=done', { signedIn: true })
+    expect(await screen.findByText(/arrived after the slot was released/)).toBeInTheDocument()
+    expect(backend.sent('POST', '/api/v1/appointments/7/payment/sync')).toHaveLength(1)
+  })
+
+  it('still checks the payment when the patient has to log in again on return', async () => {
+    const backend = fakeBackend({
+      ...base(), 'POST /api/v1/auth/login': { accessToken: 'new-token', user: me('PATIENT') },
+      'POST /api/v1/appointments/7/payment/sync': () => { current = appointment({ status: 'CONFIRMED', paymentStatus: 'CAPTURED' }); return {} },
+    })
+    openApp('/my-appointments?appointment=7&checkout=done')
+    await userEvent.click(await screen.findByRole('button', { name: 'Login here' }))
+    await userEvent.type(screen.getByLabelText('Email'), 'asha@test')
+    await userEvent.type(screen.getByLabelText('Password'), 'Password1!')
+    await userEvent.click(screen.getByRole('button', { name: 'Login' }))
+    expect(await screen.findByText('confirmed')).toBeInTheDocument()
+    expect(backend.sent('POST', '/api/v1/appointments/7/payment/sync')).toHaveLength(1)
+  })
+
   it('explains the refund and cancels only after the patient confirms', async () => {
     current = appointment({ status: 'CONFIRMED', paymentStatus: 'CAPTURED' })
     const backend = fakeBackend({ ...base(), 'POST /api/v1/appointments/7/cancel': () => appointment({ status: 'CANCELLED' }) })
