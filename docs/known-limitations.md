@@ -9,7 +9,8 @@ Implemented and tested is listed in the README. These are **not** done yet:
   a refund made in the Stripe dashboard is only noticed when the appointment is cancelled later (it is then not refunded twice).
 * **Real Razorpay sandbox.** The adapter, webhooks, refunds and reconciliation are tested against a stub of Razorpay's API.
   They have not been run against the real sandbox, which needs the owner's test keys.
-* **Reconciliation** asks about orders for 24 hours. If creating an order times out, the provider may keep an unused order;
+* **Reconciliation** asks about orders for 24 hours. If creating an order times out, the provider may keep an unused order
+  (at Stripe only when the next click comes in a later two-minute window);
   nobody can pay it, so it is not cleaned up.
 * **Rate limits** are counted in memory: each backend instance keeps its own count and a restart clears it. Running
   several instances needs a shared store such as Redis. Because wrong passwords are counted per account, someone can

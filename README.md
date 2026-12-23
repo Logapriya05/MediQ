@@ -148,9 +148,9 @@ The [live demo](#live-demo) runs on free hosting from Render and Neon, set up by
 
 ```bash
 cd backend
-./mvnw test     # 136 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
+./mvnw test     # 148 tests: unit + integration against a throwaway PostgreSQL (needs Docker running)
 cd ../frontend
-npm test        # 43 tests: pages, API client, time zones (Vitest, Testing Library)
+npm test        # 46 tests: pages, API client, time zones (Vitest, Testing Library)
 npm run build   # TypeScript type-check + production build
 ```
 

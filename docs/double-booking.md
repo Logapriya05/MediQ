@@ -93,10 +93,9 @@ give exactly one success, and a direct SQL insert of an overlapping appointment 
 | `SERIALIZABLE` isolation | Correct, but every booking then needs retry code for serialization failures |
 | A lock in Redis | One more server, and it can expire while the booking is still running |
 
-## Known gap
+## Leave and new hours
 
-Adding leave or changing weekly hours does not take the doctor lock. A booking made at the same moment as new leave can therefore
-end up inside it. That is the same result as leave added a second later: existing appointments stay, and the
-doctor or an admin cancels them. It never causes a double booking.
+Adding leave or changing weekly hours takes the same doctor lock, so a booking made at that moment either finishes first or sees the
+change. Appointments that already exist stay; the doctor is told how many are affected (ADR-025, `ScheduleImpactIT`).
 
 Decisions: ADR-002 and ADR-022 in [DECISIONS.md](../DECISIONS.md).
