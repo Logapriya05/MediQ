@@ -4,7 +4,8 @@ Checked on 2026-12-22 against the code of this version. "Proof" names the test o
 
 **Still open**
 
-* A complete card payment on Stripe's test page on the live site. Stripe is tested against a stub of its API, and the whole payment flow with the fake provider.
+* A complete card payment on Stripe's test page on the live site. Stripe is tested against a stub of its API. The only payment in the live
+  database (checked 2026-12-23) is from the simulator, before Stripe was switched on: payment captured, appointment confirmed.
 * Three known Spring Framework 6.2.19 vulnerabilities stay open: CVE-2026-59281, CVE-2026-47890 and CVE-2026-47884. The
   6.2 fixes are for paying customers only; the free fix is Spring Framework 7.0.9, which means moving to Spring Boot 4.
   They need HTML form errors, server-sent event fragments and `XsltView`, and MediQ's JSON API uses none of these.
@@ -101,5 +102,5 @@ overrides in `backend/pom.xml`. `npm audit` reports none for the frontend.
 | CI builds and tests both parts | `.github/workflows/ci.yml` |
 | Health endpoint, JSON logs with a request id | `MonitoringIT` |
 | Metrics: booking conflicts and time, payment results, webhook duplicates and failures | `BusinessMetricsIT`, admin page **System** |
-| Deployment, migration, backup, recovery | [deploy.md](deploy.md), [operations.md](operations.md) |
+| Deployment, migration, backup, recovery | [deploy.md](deploy.md), [operations.md](operations.md); live snapshot restored into a separate branch, row counts matched |
 | Decisions and diagrams match the code | [DECISIONS.md](../DECISIONS.md), [architecture.md](architecture.md), [database.md](database.md) |
