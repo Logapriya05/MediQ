@@ -1,8 +1,8 @@
 package com.mediq.payment;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.common.MediqProperties;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -109,10 +109,10 @@ public class StripePaymentProvider implements PaymentProvider {
 
     /** Null once the session is paid or expired. */
     @Override
-    public String checkoutUrl(String orderId) { return session(orderId).path("url").asText(null); }
+    public String checkoutUrl(String orderId) { return session(orderId).path("url").asString(null); }
 
     @Override
-    public boolean isExpired(String orderId) { return "expired".equals(session(orderId).path("status").asText()); }
+    public boolean isExpired(String orderId) { return "expired".equals(session(orderId).path("status").asString("")); }
 
     @Override
     public void closeOrder(String orderId) {
@@ -125,14 +125,14 @@ public class StripePaymentProvider implements PaymentProvider {
         }
     }
 
-    private boolean isOpen(String orderId) { return "open".equals(session(orderId).path("status").asText()); }
+    private boolean isOpen(String orderId) { return "open".equals(session(orderId).path("status").asString("")); }
 
     @Override
     public List<ProviderEvent> fetchPayments(String orderId) {
         JsonNode session = session(orderId);
         if (!isPaid(session)) return List.of();
         // Deterministic id: asking twice about the same payment is deduplicated like a repeated webhook.
-        return List.of(sessionEvent("sync_" + session.path("payment_intent").asText(), "sync.paid", EventKind.CAPTURED, session));
+        return List.of(sessionEvent("sync_" + session.path("payment_intent").asString(""), "sync.paid", EventKind.CAPTURED, session));
     }
 
     @Override
@@ -193,11 +193,11 @@ public class StripePaymentProvider implements PaymentProvider {
         JsonNode root;
         try {
             root = mapper.readTree(rawBody);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return Optional.empty();
         }
-        String id = root.path("id").asText("");
-        String type = root.path("type").asText("");
+        String id = root.path("id").asString("");
+        String type = root.path("type").asString("");
         if (id.isBlank() || type.isBlank()) return Optional.empty();
         JsonNode session = root.path("data").path("object");
         EventKind kind = switch (type) {
@@ -214,16 +214,16 @@ public class StripePaymentProvider implements PaymentProvider {
         return call("fetch session", () -> http.get().uri("/v1/checkout/sessions/{id}", id).retrieve().body(JsonNode.class));
     }
 
-    private static boolean isPaid(JsonNode session) { return "paid".equals(session.path("payment_status").asText()); }
+    private static boolean isPaid(JsonNode session) { return "paid".equals(session.path("payment_status").asString("")); }
 
     private static ProviderEvent sessionEvent(String eventId, String type, EventKind kind, JsonNode session) {
-        return new ProviderEvent(eventId, type, kind, session.path("id").asText(null),
-                session.path("payment_intent").asText(null), session.path("amount_total").asLong(-1),
-                session.path("currency").asText(""), null);
+        return new ProviderEvent(eventId, type, kind, session.path("id").asString(null),
+                session.path("payment_intent").asString(null), session.path("amount_total").asLong(-1),
+                session.path("currency").asString(""), null);
     }
 
     private static RefundResult refundResult(JsonNode refund) {
-        return new RefundResult(requiredId(refund, "refund"), switch (refund.path("status").asText("")) {
+        return new RefundResult(requiredId(refund, "refund"), switch (refund.path("status").asString("")) {
             case "succeeded" -> RefundState.PROCESSED;
             case "failed", "canceled" -> RefundState.FAILED;
             default -> RefundState.PENDING;
@@ -245,8 +245,8 @@ public class StripePaymentProvider implements PaymentProvider {
             try {
                 // The code, not the message: Stripe's messages can quote part of the API key.
                 JsonNode error = mapper.readTree(e.getResponseBodyAsString()).path("error");
-                reason = error.path("code").asText(error.path("type").asText(""));
-            } catch (JsonProcessingException notJson) {
+                reason = error.path("code").asString(error.path("type").asString(""));
+            } catch (JacksonException notJson) {
                 reason = "";
             }
             throw new PaymentProviderException("Stripe " + action + ": HTTP " + e.getStatusCode().value() + " " + reason, reason, e);
@@ -256,7 +256,7 @@ public class StripePaymentProvider implements PaymentProvider {
     }
 
     private static String requiredId(JsonNode node, String action) {
-        String id = node.path("id").asText("");
+        String id = node.path("id").asString("");
         if (id.isBlank()) throw new PaymentProviderException("Stripe " + action + ": response has no id", null);
         return id;
     }

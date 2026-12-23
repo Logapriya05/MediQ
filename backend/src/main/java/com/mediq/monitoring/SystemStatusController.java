@@ -12,9 +12,9 @@ import com.mediq.payment.PaymentStatus;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import org.springframework.boot.actuate.health.CompositeHealth;
-import org.springframework.boot.actuate.health.HealthEndpoint;
-import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.health.actuate.endpoint.CompositeHealthDescriptor;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -72,7 +72,7 @@ public class SystemStatusController {
     public SystemStatus status() {
         var overall = health.health();
         Map<String, String> components = new TreeMap<>();
-        if (overall instanceof CompositeHealth composite) {
+        if (overall instanceof CompositeHealthDescriptor composite) {
             composite.getComponents().forEach((name, c) -> components.put(name, c.getStatus().getCode()));
         }
         boolean databaseUp = Status.UP.getCode().equals(components.get("db"));

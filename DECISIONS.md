@@ -185,6 +185,14 @@
 * **Consequences:** the expiry job calls the provider, outside any transaction. A Stripe outage can block a slot for 5 more minutes.
   Late payments are still refunded, because the free demo backend can be asleep when a hold ends.
 
+## ADR-028 Spring Boot 4.1 instead of staying on 3.5
+* **Context:** free support for Spring Boot 3.5 ended in June 2026, so fixes for new Spring vulnerabilities reach paying customers only.
+* **Decision:** Spring Boot 4.1.4 with Spring Framework 7 and Jackson 3. The version overrides for security fixes are gone.
+* **Alternatives:** staying on 3.5 (the open findings did not affect MediQ, but the next one might); 4.0 (free support ends in
+  December 2026); 4.2 (only one patch release so far).
+* **Consequences:** Jackson 3 is stricter: text after the JSON, or a missing `true`/`false` value, is now answered with 400. Error answers no
+  longer contain `"type": "about:blank"`, which is the default meaning when `type` is absent. The database does not change.
+
 ## ADR-029 In-app messages go through an outbox too
 * **Context:** they were written after the commit, and a failure was only logged. A crash or a database error at that moment lost the message.
 * **Decision:** the business transaction stores a row in `notification_deliveries`. After the commit it is copied into `notifications`; a job

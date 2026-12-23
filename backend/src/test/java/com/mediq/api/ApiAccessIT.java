@@ -1,7 +1,7 @@
 package com.mediq.api;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.IntegrationTestBase;
 import com.mediq.auth.User;
 import org.junit.jupiter.api.Test;
@@ -103,6 +103,7 @@ class ApiAccessIT extends IntegrationTestBase {
         return switch (path) {
             case "/appointments" -> "{\"doctorId\":999999,\"startAt\":\"" + tomorrowAt(10, 0) + "\"}";
             case "/appointments/{id}/reschedule" -> "{\"newStartAt\":\"" + tomorrowAt(10, 0) + "\"}";
+            case "/dev/fake-payments/{appointmentId}/simulate" -> "{\"success\":true}";
             case "/auth/login" -> "{\"email\":\"nobody@test\",\"password\":\"wrong-pass\"}";
             default -> "{}";
         };
@@ -115,7 +116,7 @@ class ApiAccessIT extends IntegrationTestBase {
         JsonNode paths = json.readTree(response.getContentAsString()).get("paths");
         for (MatchResult row : table()) {
             JsonNode operation = paths.path("/api/v1" + row.group(2)).path(row.group(1).toLowerCase(Locale.ROOT));
-            assertThat(operation.path("description").asText()).as(row.group(1) + " " + row.group(2)).startsWith("Access: " +
+            assertThat(operation.path("description").asString()).as(row.group(1) + " " + row.group(2)).startsWith("Access: " +
                     (row.group(3).equals("provider") ? "payment provider" : row.group(3)));
             assertThat(operation.has("security")).as(row.group(2)).isEqualTo(!Set.of("everyone", "provider").contains(row.group(3)));
         }

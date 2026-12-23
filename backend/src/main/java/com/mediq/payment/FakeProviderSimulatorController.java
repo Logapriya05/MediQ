@@ -1,6 +1,6 @@
 package com.mediq.payment;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.auth.CurrentUser;
 import com.mediq.common.ApiException;
 import com.mediq.payment.PaymentDtos.*;

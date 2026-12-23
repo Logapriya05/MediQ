@@ -1,6 +1,6 @@
 package com.mediq.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.common.GlobalExceptionHandler;
 import com.mediq.common.MediqProperties;
 import com.mediq.common.SecurityRules;

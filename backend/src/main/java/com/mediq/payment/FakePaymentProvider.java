@@ -1,7 +1,7 @@
 package com.mediq.payment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mediq.common.MediqProperties;
 import org.springframework.stereotype.Component;
 
@@ -55,20 +55,20 @@ public class FakePaymentProvider implements PaymentProvider {
         try {
             JsonNode root = mapper.readTree(rawBody);
             JsonNode data = root.path("data");
-            String type = root.path("type").asText("");
+            String type = root.path("type").asString("");
             EventKind kind = switch (type) {
                 case "payment.authorized" -> EventKind.AUTHORIZED;
                 case "payment.captured" -> EventKind.CAPTURED;
                 case "payment.failed" -> EventKind.FAILED;
                 default -> EventKind.UNKNOWN;
             };
-            String id = root.path("id").asText("");
-            String orderId = data.path("orderId").asText("");
+            String id = root.path("id").asString("");
+            String orderId = data.path("orderId").asString("");
             if (id.isBlank() || orderId.isBlank() || !data.path("amountMinor").canConvertToLong()) {
                 return Optional.empty();
             }
-            return Optional.of(new ProviderEvent(id, type, kind, orderId, data.path("paymentId").asText(null),
-                    data.path("amountMinor").asLong(), data.path("currency").asText(""), null));
+            return Optional.of(new ProviderEvent(id, type, kind, orderId, data.path("paymentId").asString(null),
+                    data.path("amountMinor").asLong(), data.path("currency").asString(""), null));
         } catch (Exception e) {
             return Optional.empty();
         }
